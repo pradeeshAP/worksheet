@@ -1,26 +1,278 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ------------------------------------------------------------------ *
+ * ASCENDING SOFTWARES — Design Tokens
+ * Enterprise light / dark theme (OKLCH), inspired by Linear / Vercel.
+ * ------------------------------------------------------------------ */
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --radius: 0.75rem;
+
+  --background: oklch(0.995 0 0);
+  --foreground: oklch(0.22 0.01 264);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.22 0.01 264);
+
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.22 0.01 264);
+
+  --primary: oklch(0.55 0.22 264);
+  --primary-foreground: oklch(0.985 0 0);
+
+  --secondary: oklch(0.97 0.005 264);
+  --secondary-foreground: oklch(0.3 0.02 264);
+
+  --muted: oklch(0.968 0.004 264);
+  --muted-foreground: oklch(0.55 0.015 264);
+
+  --accent: oklch(0.96 0.02 264);
+  --accent-foreground: oklch(0.3 0.05 264);
+
+  --destructive: oklch(0.58 0.22 27);
+  --destructive-foreground: oklch(0.985 0 0);
+
+  --success: oklch(0.6 0.15 152);
+  --success-foreground: oklch(0.985 0 0);
+
+  --warning: oklch(0.72 0.16 75);
+  --warning-foreground: oklch(0.24 0.03 75);
+
+  --info: oklch(0.62 0.16 234);
+  --info-foreground: oklch(0.985 0 0);
+
+  --border: oklch(0.92 0.004 264);
+  --input: oklch(0.92 0.004 264);
+  --ring: oklch(0.55 0.22 264);
+
+  --sidebar: oklch(0.99 0.002 264);
+  --sidebar-foreground: oklch(0.3 0.01 264);
+  --sidebar-primary: oklch(0.55 0.22 264);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.96 0.015 264);
+  --sidebar-accent-foreground: oklch(0.3 0.03 264);
+  --sidebar-border: oklch(0.92 0.004 264);
+  --sidebar-ring: oklch(0.55 0.22 264);
+
+  --chart-1: oklch(0.55 0.22 264);
+  --chart-2: oklch(0.62 0.16 190);
+  --chart-3: oklch(0.7 0.17 75);
+  --chart-4: oklch(0.6 0.19 340);
+  --chart-5: oklch(0.62 0.16 152);
+}
+
+.dark {
+  --background: oklch(0.16 0.008 264);
+  --foreground: oklch(0.94 0.004 264);
+
+  --card: oklch(0.2 0.01 264);
+  --card-foreground: oklch(0.94 0.004 264);
+
+  --popover: oklch(0.2 0.01 264);
+  --popover-foreground: oklch(0.94 0.004 264);
+
+  --primary: oklch(0.68 0.18 264);
+  --primary-foreground: oklch(0.17 0.02 264);
+
+  --secondary: oklch(0.26 0.012 264);
+  --secondary-foreground: oklch(0.92 0.004 264);
+
+  --muted: oklch(0.25 0.01 264);
+  --muted-foreground: oklch(0.68 0.012 264);
+
+  --accent: oklch(0.3 0.02 264);
+  --accent-foreground: oklch(0.94 0.004 264);
+
+  --destructive: oklch(0.65 0.2 27);
+  --destructive-foreground: oklch(0.98 0 0);
+
+  --success: oklch(0.68 0.15 152);
+  --success-foreground: oklch(0.16 0.02 152);
+
+  --warning: oklch(0.78 0.15 75);
+  --warning-foreground: oklch(0.2 0.03 75);
+
+  --info: oklch(0.68 0.15 234);
+  --info-foreground: oklch(0.16 0.02 234);
+
+  --border: oklch(0.3 0.01 264 / 60%);
+  --input: oklch(0.32 0.01 264 / 50%);
+  --ring: oklch(0.68 0.18 264);
+
+  --sidebar: oklch(0.18 0.01 264);
+  --sidebar-foreground: oklch(0.9 0.004 264);
+  --sidebar-primary: oklch(0.68 0.18 264);
+  --sidebar-primary-foreground: oklch(0.17 0.02 264);
+  --sidebar-accent: oklch(0.28 0.02 264);
+  --sidebar-accent-foreground: oklch(0.94 0.004 264);
+  --sidebar-border: oklch(0.3 0.01 264 / 60%);
+  --sidebar-ring: oklch(0.68 0.18 264);
+
+  --chart-1: oklch(0.68 0.18 264);
+  --chart-2: oklch(0.7 0.15 190);
+  --chart-3: oklch(0.78 0.16 75);
+  --chart-4: oklch(0.7 0.18 340);
+  --chart-5: oklch(0.72 0.15 152);
 }
 
 @theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background-color: color-mix(in oklch, var(--primary) 25%, transparent);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Refined scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
+}
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--foreground) 16%, transparent);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--foreground) 28%, transparent);
+  background-clip: content-box;
+}
+
+.glass {
+  background: color-mix(in oklch, var(--card) 72%, transparent);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * FullCalendar theming bridge → design tokens
+ * ------------------------------------------------------------------ */
+.fc {
+  --fc-border-color: var(--border);
+  --fc-page-bg-color: transparent;
+  --fc-neutral-bg-color: color-mix(in oklch, var(--muted) 60%, transparent);
+  --fc-today-bg-color: color-mix(in oklch, var(--primary) 8%, transparent);
+  --fc-now-indicator-color: var(--destructive);
+  --fc-event-border-color: transparent;
+  font-size: 0.82rem;
+}
+.fc .fc-toolbar-title {
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.fc .fc-col-header-cell-cushion,
+.fc .fc-daygrid-day-number,
+.fc .fc-timegrid-axis-cushion,
+.fc .fc-list-day-text,
+.fc .fc-list-day-side-text {
+  color: var(--muted-foreground);
+  text-decoration: none;
+  padding: 6px 8px;
+}
+.fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-number {
+  color: var(--primary);
+  font-weight: 700;
+}
+.fc-theme-standard td,
+.fc-theme-standard th,
+.fc-theme-standard .fc-scrollgrid {
+  border-color: var(--border);
+}
+.fc .fc-event {
+  border-radius: 7px;
+  padding: 1px 5px;
+  font-weight: 550;
+  cursor: pointer;
+  border: none;
+}
+.fc .fc-list-event:hover td {
+  background: var(--accent);
+}
+.fc .fc-highlight {
+  background: color-mix(in oklch, var(--primary) 14%, transparent);
+}
+.fc-daygrid-event-dot {
+  border-color: currentColor;
 }
