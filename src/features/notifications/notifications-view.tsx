@@ -14,6 +14,11 @@ import {
   ShieldCheck,
   Trash2,
   Clock3,
+  MessageCircleWarning,
+  RotateCcw,
+  BadgeCheck,
+  UserPlus,
+  TriangleAlert,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -28,6 +33,11 @@ import type { NotificationType } from "@/types";
 const ICONS: Record<NotificationType, React.ElementType> = {
   meeting_reminder: Calendar,
   review_request: Clock3,
+  remark_added: MessageCircleWarning,
+  rework_requested: RotateCcw,
+  work_verified: BadgeCheck,
+  task_assigned: UserPlus,
+  delayed_work: TriangleAlert,
   comment_added: MessageSquare,
   reply_added: Reply,
   deadline_reminder: AlarmClock,

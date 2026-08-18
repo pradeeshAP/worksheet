@@ -1,19 +1,37 @@
 "use client";
 
 import * as React from "react";
-import type { Employee, Role } from "@/types";
-import { EMPLOYEES, CURRENT_EMPLOYEE_ID, DEMO_EMPLOYEE_ID } from "@/data/employees";
+import type { Employee } from "@/types";
+import { authApi, type AuthenticatedUser } from "@/services/api";
+import { apiClient, ApiError } from "@/services/api-client";
 
-const STORAGE_KEY = "asc.auth.v1";
-/** Demo password accepted for every seeded account. */
-export const DEMO_PASSWORD = "ascending123";
+function toEmployee(user: AuthenticatedUser): Employee {
+  return {
+    id: user.id,
+    employeeId: user.employeeId,
+    name: user.name,
+    email: user.email,
+    phone: "",
+    department: "",
+    designation: "",
+    role: user.role,
+    joiningDate: "",
+    reportingManagerId: null,
+    status: user.status as Employee["status"],
+    location: "",
+    permissions: user.permissions,
+    workVisibility: user.workVisibility,
+    teamId: user.teamId,
+  };
+}
 
 interface AuthState {
   user: Employee | null;
   isReady: boolean;
-  login: (email: string, password: string, remember?: boolean) => { ok: boolean; error?: string };
-  loginAs: (role: Role) => void;
-  logout: () => void;
+  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  logout: () => Promise<void>;
+  /** Re-fetches the full employee record (auth/me only returns the JWT-carried subset). */
+  refreshUser: () => Promise<void>;
   updateUser: (patch: Partial<Employee>) => void;
 }
 
@@ -24,65 +42,59 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isReady, setReady] = React.useState(false);
 
   React.useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const { id } = JSON.parse(raw) as { id: string };
-        const found = EMPLOYEES.find((e) => e.id === id);
-        if (found) setUser(found);
-      }
-    } catch {
-      /* ignore */
-    }
-    setReady(true);
+    let cancelled = false;
+    authApi
+      .me()
+      .then(({ user: authedUser }) => {
+        if (!cancelled) setUser(toEmployee(authedUser));
+      })
+      .catch(() => {
+        /* not logged in — normal on first load */
+      })
+      .finally(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const persist = React.useCallback((u: Employee | null) => {
+  const login = React.useCallback(async (email: string, password: string) => {
     try {
-      if (u) localStorage.setItem(STORAGE_KEY, JSON.stringify({ id: u.id }));
-      else localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      /* ignore */
-    }
-  }, []);
-
-  const login = React.useCallback(
-    (email: string, password: string) => {
-      const found = EMPLOYEES.find((e) => e.email.toLowerCase() === email.trim().toLowerCase());
-      if (!found) return { ok: false, error: "No account found for that email address." };
-      if (found.status === "inactive")
-        return { ok: false, error: "This account has been deactivated. Contact your administrator." };
-      if (password !== DEMO_PASSWORD)
-        return { ok: false, error: "Incorrect password. Try the demo password." };
-      setUser(found);
-      persist(found);
+      const { user: authedUser } = await authApi.login(email, password);
+      // The CSRF token cached for the pre-login (anonymous) session no longer matches the
+      // access token cookie login() just set, so the next mutating call would fail CSRF
+      // validation until this is cleared — found live via "invalid csrf token" on save.
+      apiClient.resetCsrfCache();
+      setUser(toEmployee(authedUser));
       return { ok: true };
-    },
-    [persist]
-  );
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "Something went wrong. Try again.";
+      return { ok: false, error: message };
+    }
+  }, []);
 
-  const loginAs = React.useCallback(
-    (role: Role) => {
-      const id = role === "SUPER_ADMIN" ? CURRENT_EMPLOYEE_ID : DEMO_EMPLOYEE_ID;
-      const found = EMPLOYEES.find((e) => e.id === id) ?? null;
-      setUser(found);
-      persist(found);
-    },
-    [persist]
-  );
+  const logout = React.useCallback(async () => {
+    try {
+      await authApi.logout();
+    } finally {
+      apiClient.resetCsrfCache();
+      setUser(null);
+    }
+  }, []);
 
-  const logout = React.useCallback(() => {
-    setUser(null);
-    persist(null);
-  }, [persist]);
+  const refreshUser = React.useCallback(async () => {
+    const { user: authedUser } = await authApi.me();
+    setUser(toEmployee(authedUser));
+  }, []);
 
   const updateUser = React.useCallback((patch: Partial<Employee>) => {
     setUser((prev) => (prev ? { ...prev, ...patch } : prev));
   }, []);
 
   const value = React.useMemo<AuthState>(
-    () => ({ user, isReady, login, loginAs, logout, updateUser }),
-    [user, isReady, login, loginAs, logout, updateUser]
+    () => ({ user, isReady, login, logout, refreshUser, updateUser }),
+    [user, isReady, login, logout, refreshUser, updateUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

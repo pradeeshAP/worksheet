@@ -36,10 +36,11 @@ import { RoleBadge } from "@/components/shared/badges";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useAuth } from "@/contexts/auth-context";
 import { useApp } from "@/contexts/app-context";
-import { COMPANY, PERMISSION_META } from "@/constants";
-import { SESSIONS } from "@/data/sessions";
+import { PERMISSION_META } from "@/constants";
+import { authApi, companyApi, type Session } from "@/services/api";
+import { ApiError } from "@/services/api-client";
 import { cn } from "@/lib/utils";
-import type { Session } from "@/types";
+import type { CompanySettings } from "@/types";
 
 const SECTIONS = [
   { id: "profile", label: "Profile", icon: User },
@@ -62,10 +63,14 @@ function ProfileSection() {
   });
   if (!user) return null;
 
-  const save = () => {
-    updateUser({ name: form.name, phone: form.phone, location: form.location });
-    updateEmployee(user.id, { name: form.name, phone: form.phone, location: form.location });
-    toast.success("Profile updated");
+  const save = async () => {
+    try {
+      await updateEmployee(user.id, { name: form.name, phone: form.phone, location: form.location });
+      updateUser({ name: form.name, phone: form.phone, location: form.location });
+      toast.success("Profile updated");
+    } catch (err) {
+      toast.error("Could not update profile", { description: err instanceof ApiError ? err.message : undefined });
+    }
   };
 
   return (
@@ -152,25 +157,52 @@ function AppearanceSection() {
 }
 
 /* ------------------------------ Notifications ----------------------------- */
+const NOTIFICATION_PREF_DEFAULTS = {
+  reviewRequests: true,
+  comments: true,
+  mentions: true,
+  taskUpdates: true,
+  meetingReminders: true,
+  deadlineReminders: true,
+  weeklyDigest: false,
+  productUpdates: true,
+};
+
 function NotificationsSection() {
-  const [prefs, setPrefs] = React.useState({
-    reviewRequests: true,
-    comments: true,
-    mentions: true,
-    meetingReminders: true,
-    deadlineReminders: true,
-    weeklyDigest: false,
-    productUpdates: true,
-  });
-  const rows: { key: keyof typeof prefs; label: string; desc: string }[] = [
+  const { user } = useAuth();
+  const { getEmployee, updateEmployee } = useApp();
+  const [saving, setSaving] = React.useState<string | null>(null);
+  if (!user) return null;
+
+  // Sourced from the full employee record (not the auth-derived `user`
+  // object, which doesn't carry every field) so a page reload shows the
+  // real saved preferences, not just whatever this session happened to set.
+  const fullEmployee = getEmployee(user.id);
+  const prefs = { ...NOTIFICATION_PREF_DEFAULTS, ...(fullEmployee?.notificationPreferences ?? {}) };
+
+  const rows: { key: keyof typeof NOTIFICATION_PREF_DEFAULTS; label: string; desc: string }[] = [
     { key: "reviewRequests", label: "Review requests", desc: "When an update needs your review or yours is reviewed." },
     { key: "comments", label: "Comments & replies", desc: "Activity on work updates you're part of." },
     { key: "mentions", label: "Mentions", desc: "When someone @mentions you." },
+    { key: "taskUpdates", label: "Task updates", desc: "When a task is assigned to you or its status changes." },
     { key: "meetingReminders", label: "Meeting reminders", desc: "Before scheduled meetings." },
     { key: "deadlineReminders", label: "Deadline reminders", desc: "Ahead of project deadlines." },
     { key: "weeklyDigest", label: "Weekly digest", desc: "A Monday summary of team activity." },
     { key: "productUpdates", label: "Product updates", desc: "News about new DWMS features." },
   ];
+
+  const toggle = async (key: keyof typeof NOTIFICATION_PREF_DEFAULTS, value: boolean) => {
+    const next = { ...prefs, [key]: value };
+    setSaving(key);
+    try {
+      await updateEmployee(user.id, { notificationPreferences: next });
+    } catch (err) {
+      toast.error("Could not save preference", { description: err instanceof ApiError ? err.message : undefined });
+    } finally {
+      setSaving(null);
+    }
+  };
+
   return (
     <Card>
       <CardHeader><CardTitle className="text-base">Notification Preferences</CardTitle></CardHeader>
@@ -181,13 +213,7 @@ function NotificationsSection() {
               <p className="text-sm font-medium">{r.label}</p>
               <p className="text-xs text-muted-foreground">{r.desc}</p>
             </div>
-            <Switch
-              checked={prefs[r.key]}
-              onCheckedChange={(v) => {
-                setPrefs((p) => ({ ...p, [r.key]: v }));
-                toast.success(`${r.label} ${v ? "enabled" : "disabled"}`);
-              }}
-            />
+            <Switch checked={prefs[r.key]} disabled={saving === r.key} onCheckedChange={(v) => toggle(r.key, v)} />
           </div>
         ))}
       </CardContent>
@@ -214,7 +240,7 @@ function DeviceIcon({ device }: { device: string }) {
 
 function SecuritySection() {
   const { logout } = useAuth();
-  const [sessions, setSessions] = React.useState<Session[]>(SESSIONS);
+  const [sessions, setSessions] = React.useState<Session[]>([]);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const {
     register,
@@ -223,12 +249,22 @@ function SecuritySection() {
     formState: { errors },
   } = useForm<PwValues>({ resolver: zodResolver(pwSchema) });
 
-  const changePw = () => {
-    toast.success("Password changed successfully");
-    reset();
+  React.useEffect(() => {
+    authApi.listSessions().then(setSessions).catch(() => undefined);
+  }, []);
+
+  const changePw = async (values: PwValues) => {
+    try {
+      await authApi.changePassword(values.current, values.next, values.confirm);
+      toast.success("Password changed successfully");
+      reset();
+    } catch (err) {
+      toast.error("Could not change password", { description: err instanceof ApiError ? err.message : undefined });
+    }
   };
 
-  const revoke = (id: string) => {
+  const revoke = async (id: string) => {
+    await authApi.revokeSession(id);
     setSessions((s) => s.filter((x) => x.id !== id));
     toast.success("Session revoked");
   };
@@ -357,30 +393,132 @@ function PermissionsSection() {
 }
 
 /* -------------------------------- Company --------------------------------- */
+const COMPANY_FIELD_META: { key: keyof CompanySettings; label: string; placeholder?: string }[] = [
+  { key: "name", label: "Company name" },
+  { key: "legalName", label: "Legal name" },
+  { key: "tagline", label: "Tagline" },
+  { key: "product", label: "Product" },
+  { key: "industry", label: "Industry" },
+  { key: "website", label: "Website", placeholder: "https://…" },
+  { key: "supportEmail", label: "Support email" },
+  { key: "supportPhone", label: "Support phone" },
+  { key: "addressLine", label: "Address" },
+  { key: "city", label: "City" },
+  { key: "state", label: "State" },
+  { key: "country", label: "Country" },
+  { key: "postalCode", label: "Postal code" },
+  { key: "timezone", label: "Timezone" },
+  { key: "taxId", label: "Tax ID" },
+];
+
 function CompanySection() {
   const { employees } = useApp();
-  const fields = [
-    { label: "Company name", value: COMPANY.name },
-    { label: "Product", value: COMPANY.product },
-    { label: "Headquarters", value: "Bengaluru, India" },
-    { label: "Timezone", value: COMPANY.timezone },
-    { label: "Total employees", value: String(employees.length) },
-    { label: "Departments", value: String(new Set(employees.map((e) => e.department)).size) },
-    { label: "Founded", value: "2019" },
-    { label: "Support extension", value: "4040" },
-  ];
+  const { user } = useAuth();
+  const isAdmin = user?.role === "SUPER_ADMIN";
+  const [company, setCompany] = React.useState<CompanySettings | null>(null);
+  const [form, setForm] = React.useState<Record<string, string>>({});
+  const [loading, setLoading] = React.useState(true);
+  const [saving, setSaving] = React.useState(false);
+
+  React.useEffect(() => {
+    companyApi
+      .get()
+      .then((c) => {
+        setCompany(c);
+        const f: Record<string, string> = {};
+        COMPANY_FIELD_META.forEach((m) => (f[m.key] = (c[m.key] as string | null) ?? ""));
+        f.foundedYear = c.foundedYear != null ? String(c.foundedYear) : "";
+        setForm(f);
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const patch: Record<string, unknown> = {};
+      COMPANY_FIELD_META.forEach((m) => (patch[m.key] = form[m.key] || null));
+      patch.foundedYear = form.foundedYear ? Number(form.foundedYear) : null;
+      const updated = await companyApi.update(patch);
+      setCompany(updated);
+      toast.success("Company settings updated");
+    } catch (err) {
+      toast.error("Could not save company settings", { description: err instanceof ApiError ? err.message : undefined });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading || !company) {
+    return (
+      <Card>
+        <CardContent className="pt-6">
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
-    <Card>
-      <CardHeader><CardTitle className="text-base">Organization</CardTitle></CardHeader>
-      <CardContent className="grid gap-4 sm:grid-cols-2">
-        {fields.map((f) => (
-          <div key={f.label} className="rounded-lg border bg-muted/20 p-3">
-            <p className="text-xs text-muted-foreground">{f.label}</p>
-            <p className="text-sm font-medium">{f.value}</p>
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Organization</CardTitle>
+          {!isAdmin && <p className="text-sm text-muted-foreground">Only Super Admins can edit these details.</p>}
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          {COMPANY_FIELD_META.map((m) => (
+            <div key={m.key} className="space-y-1.5">
+              <Label>{m.label}</Label>
+              <Input
+                value={form[m.key] ?? ""}
+                placeholder={m.placeholder}
+                disabled={!isAdmin}
+                onChange={(e) => setForm((f) => ({ ...f, [m.key]: e.target.value }))}
+              />
+            </div>
+          ))}
+          <div className="space-y-1.5">
+            <Label>Founded year</Label>
+            <Input
+              type="number"
+              value={form.foundedYear ?? ""}
+              disabled={!isAdmin}
+              onChange={(e) => setForm((f) => ({ ...f, foundedYear: e.target.value }))}
+            />
           </div>
-        ))}
-      </CardContent>
-    </Card>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Logo URL</Label>
+            <Input
+              value={form.logoUrl ?? ""}
+              placeholder="https://…"
+              disabled={!isAdmin}
+              onChange={(e) => setForm((f) => ({ ...f, logoUrl: e.target.value }))}
+            />
+          </div>
+        </CardContent>
+        {isAdmin && (
+          <CardContent className="flex justify-end pt-0">
+            <Button onClick={save} disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button>
+          </CardContent>
+        )}
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Workspace Stats</CardTitle></CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          {[
+            { label: "Total employees", value: String(employees.length) },
+            { label: "Departments", value: String(new Set(employees.map((e) => e.department)).size) },
+          ].map((f) => (
+            <div key={f.label} className="rounded-lg border bg-muted/20 p-3">
+              <p className="text-xs text-muted-foreground">{f.label}</p>
+              <p className="text-sm font-medium">{f.value}</p>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 

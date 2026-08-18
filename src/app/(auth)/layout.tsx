@@ -71,7 +71,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
         <div className="relative flex items-center gap-2 text-xs text-white/60">
           <ShieldCheck className="size-4" />
-          Enterprise-grade security · SOC 2 aligned · SSO ready
+          Role-based access · Session controls · Admin-issued invites only
         </div>
       </div>
 

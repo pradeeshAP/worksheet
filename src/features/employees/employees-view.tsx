@@ -16,6 +16,7 @@ import {
   Plus,
   Rows3,
   Search,
+  Send,
   Trash2,
   UserPlus,
   Users,
@@ -56,12 +57,14 @@ import { useApp } from "@/contexts/app-context";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useVisibility } from "@/hooks/use-visibility";
 import { DEPARTMENTS } from "@/constants";
+import { authApi } from "@/services/api";
+import { ApiError } from "@/services/api-client";
 import type { Employee } from "@/types";
 
 const PAGE_SIZE = 8;
 
 export function EmployeesView() {
-  const { employees, getEmployee, deleteEmployee, setEmployeeStatus, updateEmployee } = useApp();
+  const { employees, getEmployee, deleteEmployee, setEmployeeStatus, resendInvite } = useApp();
   const { can, isSuperAdmin } = usePermissions();
   const { viewableEmployees } = useVisibility();
   const router = useRouter();
@@ -116,14 +119,27 @@ export function EmployeesView() {
     toast.success(next === "inactive" ? "Employee deactivated" : "Employee reactivated", { description: e.name });
   };
 
-  const runConfirm = () => {
+  const runConfirm = async () => {
     if (!confirm) return;
     if (confirm.type === "delete") {
       deleteEmployee(confirm.emp.id);
       toast.success("Employee deleted", { description: confirm.emp.name });
-    } else {
-      updateEmployee(confirm.emp.id, { passwordLastReset: new Date().toISOString() });
+      return;
+    }
+    try {
+      await authApi.forgotPassword(confirm.emp.email);
       toast.success("Password reset link sent", { description: confirm.emp.email });
+    } catch (err) {
+      toast.error("Could not send reset link", { description: err instanceof ApiError ? err.message : undefined });
+    }
+  };
+
+  const runResendInvite = async (e: Employee) => {
+    try {
+      await resendInvite(e.id);
+      toast.success("Invite resent", { description: e.email });
+    } catch (err) {
+      toast.error("Could not resend invite", { description: err instanceof ApiError ? err.message : undefined });
     }
   };
 
@@ -143,9 +159,15 @@ export function EmployeesView() {
             <DropdownMenuItem onClick={() => openEdit(e)}>
               <Pencil /> Edit
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setConfirm({ type: "reset", emp: e })}>
-              <KeyRound /> Reset password
-            </DropdownMenuItem>
+            {e.status === "invited" ? (
+              <DropdownMenuItem onClick={() => runResendInvite(e)}>
+                <Send /> Resend invite
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onClick={() => setConfirm({ type: "reset", emp: e })}>
+                <KeyRound /> Reset password
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={() => toggleStatus(e)}>
               {e.status === "inactive" ? <CheckCircle2 /> : <Ban />}
               {e.status === "inactive" ? "Reactivate" : "Deactivate"}

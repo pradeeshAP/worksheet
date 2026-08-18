@@ -10,7 +10,7 @@ import { useApp } from "@/contexts/app-context";
 import { useAuth } from "@/contexts/auth-context";
 import { usePermissions } from "@/hooks/use-permissions";
 import { cn, timeAgo } from "@/lib/utils";
-import type { WorkComment, WorkUpdate } from "@/types";
+import type { WorkComment } from "@/types";
 
 function CommentBubble({
   comment,
@@ -59,19 +59,24 @@ function CommentBubble({
   );
 }
 
-export function CommentThread({ work }: { work: WorkUpdate }) {
-  const { addComment } = useApp();
+export function CommentThread({
+  comments,
+  onSubmit,
+}: {
+  comments: WorkComment[];
+  onSubmit: (body: string, parentId: string | null) => void;
+}) {
   const { user } = useAuth();
   const { can } = usePermissions();
   const [body, setBody] = React.useState("");
   const [replyTo, setReplyTo] = React.useState<string | null>(null);
 
-  const roots = work.comments.filter((c) => !c.parentId);
-  const repliesOf = (id: string) => work.comments.filter((c) => c.parentId === id);
+  const roots = comments.filter((c) => !c.parentId);
+  const repliesOf = (id: string) => comments.filter((c) => c.parentId === id);
 
   const submit = () => {
     if (!body.trim() || !user) return;
-    addComment(work.id, user.id, body.trim(), replyTo);
+    onSubmit(body.trim(), replyTo);
     setBody("");
     setReplyTo(null);
   };
@@ -80,7 +85,7 @@ export function CommentThread({ work }: { work: WorkUpdate }) {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h4 className="text-sm font-semibold">Discussion</h4>
-        <span className="text-xs text-muted-foreground">{work.comments.length} comments</span>
+        <span className="text-xs text-muted-foreground">{comments.length} comments</span>
       </div>
 
       <div className="space-y-4">

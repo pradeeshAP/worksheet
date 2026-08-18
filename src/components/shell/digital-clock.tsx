@@ -10,7 +10,7 @@ export function NavClock({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "hidden items-center gap-3 rounded-lg border bg-card/60 px-3 py-1.5 lg:flex",
+        "hidden items-center gap-3 rounded-lg border bg-card/60 px-3 py-1.5 xl:flex",
         className
       )}
     >

@@ -1,4 +1,4 @@
-import type { EventCategory, Permissions, Priority, ReviewStatus, WorkStatus } from "@/types";
+import type { EventCategory, Permissions, QueueStatus, ReviewStatus, VerificationStatus, WorkStatus } from "@/types";
 
 export const COMPANY = {
   name: "ASCENDING SOFTWARES",
@@ -78,11 +78,20 @@ export const SUPER_ADMIN_PERMISSIONS: Permissions = {
   canExportReports: true,
 };
 
-export const PRIORITY_META: Record<Priority, { label: string; badge: string; dot: string }> = {
-  low: { label: "Low", badge: "muted", dot: "bg-muted-foreground" },
-  medium: { label: "Medium", badge: "info", dot: "bg-info" },
-  high: { label: "High", badge: "warning", dot: "bg-warning" },
-  critical: { label: "Critical", badge: "destructive", dot: "bg-destructive" },
+export const QUEUE_STATUS_META: Record<QueueStatus, { label: string; badge: string }> = {
+  backlog: { label: "Backlog", badge: "muted" },
+  todo: { label: "To Do", badge: "info" },
+  in_progress: { label: "In Progress", badge: "info" },
+  in_review: { label: "In Review", badge: "warning" },
+  done: { label: "Done", badge: "success" },
+  on_hold: { label: "On Hold", badge: "destructive" },
+};
+
+export const VERIFICATION_STATUS_META: Record<VerificationStatus, { label: string; badge: string; dot: string }> = {
+  not_submitted: { label: "Not Submitted", badge: "muted", dot: "bg-muted-foreground" },
+  pending: { label: "Pending Verification", badge: "warning", dot: "bg-warning" },
+  verified: { label: "Verified", badge: "success", dot: "bg-success" },
+  rework: { label: "Needs Rework", badge: "destructive", dot: "bg-destructive" },
 };
 
 export const WORK_STATUS_META: Record<WorkStatus, { label: string; badge: string }> = {

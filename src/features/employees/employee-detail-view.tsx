@@ -16,6 +16,7 @@ import {
   MessageSquare,
   Pencil,
   Phone,
+  Send,
   ShieldCheck,
   UserCog,
   Users,
@@ -32,7 +33,6 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { MiniCalendar } from "@/components/shared/mini-calendar";
 import {
   EmployeeStatusBadge,
-  PriorityBadge,
   ReviewStatusBadge,
   RoleBadge,
   WorkStatusBadge,
@@ -46,11 +46,13 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSION_META } from "@/constants";
 import { describeVisibility } from "@/lib/visibility";
 import { cn, formatDate, timeAgo } from "@/lib/utils";
+import { authApi } from "@/services/api";
+import { ApiError } from "@/services/api-client";
 import type { Permissions, WorkUpdate } from "@/types";
 
 export function EmployeeDetailView({ employeeId }: { employeeId: string }) {
   const router = useRouter();
-  const { employees, workUpdates, events, getEmployee, updateEmployee } = useApp();
+  const { employees, workUpdates, events, getEmployee, updateEmployee, resendInvite } = useApp();
   const { can, isSuperAdmin } = usePermissions();
   const canManage = can("canManageEmployees");
 
@@ -82,11 +84,10 @@ export function EmployeeDetailView({ employeeId }: { employeeId: string }) {
     (e) => e.ownerId === employee.id || e.attendees?.includes(employee.id)
   );
 
-  const totalHours = empUpdates.reduce((s, w) => s + w.hoursWorked, 0);
-  const avgCompletion = empUpdates.length
-    ? Math.round(empUpdates.reduce((s, w) => s + w.completion, 0) / empUpdates.length)
-    : 0;
+  const completedCount = empUpdates.filter((w) => w.status === "completed").length;
+  const avgCompletion = empUpdates.length ? Math.round((completedCount / empUpdates.length) * 100) : 0;
   const approved = empUpdates.filter((w) => w.reviewStatus === "approved").length;
+  const verified = empUpdates.filter((w) => w.verificationStatus === "verified").length;
 
   const openUpdate = (w: WorkUpdate) => {
     setDrawer(w);
@@ -110,9 +111,35 @@ export function EmployeeDetailView({ employeeId }: { employeeId: string }) {
         </Button>
         {canManage && (
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => toast.success("Reset link sent", { description: employee.email })}>
-              <KeyRound className="size-4" /> Reset Password
-            </Button>
+            {employee.status === "invited" ? (
+              <Button
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    await resendInvite(employee.id);
+                    toast.success("Invite resent", { description: employee.email });
+                  } catch (err) {
+                    toast.error("Could not resend invite", { description: err instanceof ApiError ? err.message : undefined });
+                  }
+                }}
+              >
+                <Send className="size-4" /> Resend Invite
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    await authApi.forgotPassword(employee.email);
+                    toast.success("Reset link sent", { description: employee.email });
+                  } catch (err) {
+                    toast.error("Could not send reset link", { description: err instanceof ApiError ? err.message : undefined });
+                  }
+                }}
+              >
+                <KeyRound className="size-4" /> Reset Password
+              </Button>
+            )}
             <Button onClick={() => setEditOpen(true)}>
               <Pencil className="size-4" /> Edit
             </Button>
@@ -139,7 +166,7 @@ export function EmployeeDetailView({ employeeId }: { employeeId: string }) {
             <div className="flex gap-6 pb-1 text-center">
               {[
                 { label: "Updates", value: empUpdates.length },
-                { label: "Hours", value: totalHours },
+                { label: "Verified", value: verified },
                 { label: "Approved", value: approved },
               ].map((s) => (
                 <div key={s.label}>
@@ -163,24 +190,116 @@ export function EmployeeDetailView({ employeeId }: { employeeId: string }) {
         </TabsList>
 
         {/* Profile */}
-        <TabsContent value="profile" className="pt-5">
+        <TabsContent value="profile" className="space-y-6 pt-5">
           <div className="grid gap-6 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
-              <CardHeader><CardTitle className="text-base">Contact & Employment</CardTitle></CardHeader>
-              <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {infoRows.map((r) => (
-                  <div key={r.label} className="flex items-center gap-3 rounded-lg border bg-muted/20 p-3">
-                    <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                      <r.icon className="size-4" />
+            <div className="space-y-6 lg:col-span-2">
+              <Card>
+                <CardHeader><CardTitle className="text-base">Contact & Employment</CardTitle></CardHeader>
+                <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {infoRows.map((r) => (
+                    <div key={r.label} className="flex items-center gap-3 rounded-lg border bg-muted/20 p-3">
+                      <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        <r.icon className="size-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs text-muted-foreground">{r.label}</p>
+                        <p className="truncate text-sm font-medium">{r.value}</p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">{r.label}</p>
-                      <p className="truncate text-sm font-medium">{r.value}</p>
+                  ))}
+                </CardContent>
+              </Card>
+
+              {employee.bio && (
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">About</CardTitle></CardHeader>
+                  <CardContent>
+                    <p className="text-sm text-muted-foreground">{employee.bio}</p>
+                  </CardContent>
+                </Card>
+              )}
+
+              <Card>
+                <CardHeader><CardTitle className="text-base">Personal & Professional Details</CardTitle></CardHeader>
+                <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {[
+                    { label: "Date of birth", value: employee.dateOfBirth ? formatDate(employee.dateOfBirth, { day: "numeric", month: "long", year: "numeric" }) : null },
+                    { label: "Gender", value: employee.gender },
+                    { label: "Blood group", value: employee.bloodGroup },
+                    { label: "Marital status", value: employee.maritalStatus },
+                    { label: "Work mode", value: employee.workMode ? employee.workMode.replace("_", " ") : null },
+                    { label: "Employment type", value: employee.employmentType ? employee.employmentType.replace("_", " ") : null },
+                    { label: "Shift", value: employee.shift },
+                    { label: "Experience", value: employee.experienceYears != null ? `${employee.experienceYears} years` : null },
+                    { label: "Address", value: employee.address },
+                  ].map((f) => (
+                    <div key={f.label} className="rounded-lg border bg-muted/20 p-3">
+                      <p className="text-xs text-muted-foreground">{f.label}</p>
+                      <p className="truncate text-sm font-medium capitalize">{f.value ?? "—"}</p>
                     </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
+                  ))}
+                </CardContent>
+              </Card>
+
+              {employee.skills && employee.skills.length > 0 && (
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Skills</CardTitle></CardHeader>
+                  <CardContent className="flex flex-wrap gap-2">
+                    {employee.skills.map((s) => (
+                      <Badge key={s} variant="muted">{s}</Badge>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+
+              <div className="grid gap-6 sm:grid-cols-2">
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Emergency Contact</CardTitle></CardHeader>
+                  <CardContent>
+                    {employee.emergencyContact ? (
+                      <div className="grid grid-cols-1 gap-3">
+                        <div>
+                          <p className="text-xs text-muted-foreground">Name</p>
+                          <p className="text-sm font-medium">{employee.emergencyContact.name || "—"}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground">Relation</p>
+                          <p className="text-sm font-medium">{employee.emergencyContact.relation || "—"}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground">Phone</p>
+                          <p className="text-sm font-medium">{employee.emergencyContact.phone || "—"}</p>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Not provided.</p>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Links</CardTitle></CardHeader>
+                  <CardContent className="space-y-2">
+                    {[
+                      { label: "GitHub", value: employee.github },
+                      { label: "LinkedIn", value: employee.linkedin },
+                      { label: "Website", value: employee.website },
+                    ].map((l) => (
+                      <div key={l.label} className="flex items-center justify-between gap-3 text-sm">
+                        <span className="text-muted-foreground">{l.label}</span>
+                        {l.value ? (
+                          <a href={l.value} target="_blank" rel="noreferrer" className="truncate font-medium text-primary hover:underline">
+                            {l.value}
+                          </a>
+                        ) : (
+                          <span className="font-medium text-muted-foreground">—</span>
+                        )}
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
 
             <div className="space-y-6">
               <Card>
@@ -250,10 +369,9 @@ export function EmployeeDetailView({ employeeId }: { employeeId: string }) {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{w.task}</p>
-                  <p className="truncate text-xs text-muted-foreground">{w.project} · {w.module} · {w.hoursWorked}h</p>
+                  <p className="truncate text-xs text-muted-foreground">{w.project} · {w.module}</p>
                 </div>
                 <div className="hidden items-center gap-2 md:flex">
-                  <PriorityBadge priority={w.priority} />
                   <WorkStatusBadge status={w.status} />
                 </div>
                 <ReviewStatusBadge status={w.reviewStatus} />

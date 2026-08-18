@@ -13,6 +13,11 @@ import {
   Reply,
   AlarmClock,
   Info,
+  MessageCircleWarning,
+  RotateCcw,
+  BadgeCheck,
+  UserPlus,
+  TriangleAlert,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -30,6 +35,11 @@ const ICONS: Record<NotificationType, React.ElementType> = {
   deadline_reminder: AlarmClock,
   event_reminder: Calendar,
   approval: ShieldCheck,
+  remark_added: MessageCircleWarning,
+  rework_requested: RotateCcw,
+  work_verified: BadgeCheck,
+  task_assigned: UserPlus,
+  delayed_work: TriangleAlert,
   system: Info,
 };
 

@@ -31,19 +31,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Progress } from "@/components/ui/progress";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { PriorityBadge, ReviewStatusBadge, WorkStatusBadge } from "@/components/shared/badges";
+import { QueueStatusBadge, ReviewStatusBadge, VerificationStatusBadge, WorkStatusBadge } from "@/components/shared/badges";
 import { WorkUpdateDrawer } from "./work-update-drawer";
 import { useApp } from "@/contexts/app-context";
 import { useAuth } from "@/contexts/auth-context";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useVisibility } from "@/hooks/use-visibility";
-import { PROJECTS } from "@/data/projects";
 import { cn, formatDate } from "@/lib/utils";
-import type { Priority, ReviewStatus, WorkStatus, WorkUpdate } from "@/types";
+import type { QueueStatus, ReviewStatus, WorkStatus, WorkUpdate } from "@/types";
 
 type ViewMode = "table" | "cards" | "timeline";
 
@@ -59,7 +57,7 @@ export function WorkUpdatesView() {
   const [query, setQuery] = React.useState("");
   const [empFilter, setEmpFilter] = React.useState("all");
   const [projectFilter, setProjectFilter] = React.useState("all");
-  const [priorityFilter, setPriorityFilter] = React.useState<Priority | "all">("all");
+  const [queueFilter, setQueueFilter] = React.useState<QueueStatus | "all">("all");
   const [statusFilter, setStatusFilter] = React.useState<WorkStatus | "all">("all");
   const [reviewFilter, setReviewFilter] = React.useState<ReviewStatus | "all">("all");
   const [dateFilter, setDateFilter] = React.useState("");
@@ -106,7 +104,7 @@ export function WorkUpdatesView() {
       }
       if (empFilter !== "all" && w.employeeId !== empFilter) return false;
       if (projectFilter !== "all" && w.project !== projectFilter) return false;
-      if (priorityFilter !== "all" && w.priority !== priorityFilter) return false;
+      if (queueFilter !== "all" && w.queueStatus !== queueFilter) return false;
       if (statusFilter !== "all" && w.status !== statusFilter) return false;
       if (reviewFilter !== "all" && w.reviewStatus !== reviewFilter) return false;
       if (dateFilter && w.date !== dateFilter) return false;
@@ -117,7 +115,7 @@ export function WorkUpdatesView() {
   const activeFilters =
     (empFilter !== "all" ? 1 : 0) +
     (projectFilter !== "all" ? 1 : 0) +
-    (priorityFilter !== "all" ? 1 : 0) +
+    (queueFilter !== "all" ? 1 : 0) +
     (statusFilter !== "all" ? 1 : 0) +
     (reviewFilter !== "all" ? 1 : 0) +
     (dateFilter ? 1 : 0);
@@ -125,12 +123,14 @@ export function WorkUpdatesView() {
   const resetFilters = () => {
     setEmpFilter("all");
     setProjectFilter("all");
-    setPriorityFilter("all");
+    setQueueFilter("all");
     setStatusFilter("all");
     setReviewFilter("all");
     setDateFilter("");
     setQuery("");
   };
+
+  const projectOptions = React.useMemo(() => Array.from(new Set(scoped.map((w) => w.project))).sort(), [scoped]);
 
   const viewButtons: { id: ViewMode; icon: React.ElementType; label: string }[] = [
     { id: "table", icon: Rows3, label: "Table" },
@@ -201,21 +201,23 @@ export function WorkUpdatesView() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All projects</SelectItem>
-                {PROJECTS.map((p) => (
-                  <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>
+                {projectOptions.map((name) => (
+                  <SelectItem key={name} value={name}>{name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            <Select value={priorityFilter} onValueChange={(v) => setPriorityFilter(v as Priority | "all")}>
+            <Select value={queueFilter} onValueChange={(v) => setQueueFilter(v as QueueStatus | "all")}>
               <SelectTrigger size="sm" className="w-[130px]">
-                <SelectValue placeholder="Priority" />
+                <SelectValue placeholder="Queue" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All priorities</SelectItem>
-                <SelectItem value="critical">Critical</SelectItem>
-                <SelectItem value="high">High</SelectItem>
-                <SelectItem value="medium">Medium</SelectItem>
-                <SelectItem value="low">Low</SelectItem>
+                <SelectItem value="all">All queues</SelectItem>
+                <SelectItem value="backlog">Backlog</SelectItem>
+                <SelectItem value="todo">To Do</SelectItem>
+                <SelectItem value="in_progress">In Progress</SelectItem>
+                <SelectItem value="in_review">In Review</SelectItem>
+                <SelectItem value="done">Done</SelectItem>
+                <SelectItem value="on_hold">On Hold</SelectItem>
               </SelectContent>
             </Select>
             <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as WorkStatus | "all")}>
@@ -283,9 +285,9 @@ export function WorkUpdatesView() {
                 <TableHead>Task</TableHead>
                 <TableHead>Project</TableHead>
                 <TableHead>Date</TableHead>
-                <TableHead>Priority</TableHead>
+                <TableHead>Queue</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Progress</TableHead>
+                <TableHead>Verification</TableHead>
                 <TableHead>Review</TableHead>
               </TableRow>
             </TableHeader>
@@ -308,14 +310,9 @@ export function WorkUpdatesView() {
                     </TableCell>
                     <TableCell className="text-sm">{w.project}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{formatDate(w.date)}</TableCell>
-                    <TableCell><PriorityBadge priority={w.priority} /></TableCell>
+                    <TableCell><QueueStatusBadge status={w.queueStatus} /></TableCell>
                     <TableCell><WorkStatusBadge status={w.status} /></TableCell>
-                    <TableCell>
-                      <div className="flex w-24 items-center gap-2">
-                        <Progress value={w.completion} className="h-1.5" />
-                        <span className="text-xs tabular-nums text-muted-foreground">{w.completion}%</span>
-                      </div>
-                    </TableCell>
+                    <TableCell><VerificationStatusBadge status={w.verificationStatus} /></TableCell>
                     <TableCell><ReviewStatusBadge status={w.reviewStatus} /></TableCell>
                   </TableRow>
                 );
@@ -351,15 +348,14 @@ export function WorkUpdatesView() {
                   <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{w.description}</p>
                   <div className="mt-3 flex items-center gap-2">
                     <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">{w.project}</span>
-                    <PriorityBadge priority={w.priority} />
+                    <QueueStatusBadge status={w.queueStatus} />
                   </div>
                   <div className="mt-3 flex items-center gap-2">
-                    <Progress value={w.completion} className="h-1.5" />
-                    <span className="text-xs tabular-nums text-muted-foreground">{w.completion}%</span>
+                    <VerificationStatusBadge status={w.verificationStatus} />
                   </div>
                   <div className="mt-3 flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
                     <WorkStatusBadge status={w.status} />
-                    <span>{w.hoursWorked}h · {w.comments.length} 💬</span>
+                    <span>{w.comments.length} 💬</span>
                   </div>
                 </Card>
               </motion.button>
@@ -402,11 +398,11 @@ export function WorkUpdatesView() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium">{w.task}</p>
                         <p className="truncate text-xs text-muted-foreground">
-                          {emp?.name} · {w.project} · {w.startTime}–{w.endTime}
+                          {emp?.name} · {w.project} · {formatDate(w.dueDate, { day: "numeric", month: "short" })}
                         </p>
                       </div>
                       <div className={cn("hidden items-center gap-2 sm:flex")}>
-                        <PriorityBadge priority={w.priority} />
+                        <QueueStatusBadge status={w.queueStatus} />
                         <WorkStatusBadge status={w.status} />
                       </div>
                       <ReviewStatusBadge status={w.reviewStatus} />

@@ -26,7 +26,8 @@ import { formatDate } from "@/lib/utils";
 export function GlobalSearch() {
   const [open, setOpen] = React.useState(false);
   const router = useRouter();
-  const { employees, projects, workUpdates, events, getEmployee } = useApp();
+  const { employees, workUpdates, events, getEmployee } = useApp();
+  const projects = React.useMemo(() => Array.from(new Set(workUpdates.map((w) => w.project))).slice(0, 6), [workUpdates]);
 
   React.useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -82,15 +83,10 @@ export function GlobalSearch() {
           </CommandGroup>
 
           <CommandGroup heading="Projects">
-            {projects.map((p) => (
-              <CommandItem
-                key={p.id}
-                value={`project ${p.name} ${p.code}`}
-                onSelect={() => go("/work-updates")}
-              >
+            {projects.map((name) => (
+              <CommandItem key={name} value={`project ${name}`} onSelect={() => go("/work-updates")}>
                 <FolderKanban />
-                <span className="flex-1">{p.name}</span>
-                <CommandShortcut>{p.code}</CommandShortcut>
+                <span className="flex-1">{name}</span>
               </CommandItem>
             ))}
           </CommandGroup>

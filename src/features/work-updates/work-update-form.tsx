@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
 import {
   Select,
   SelectContent,
@@ -28,25 +27,25 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PageHeader } from "@/components/shared/page-header";
-import { FileDropzone } from "@/components/shared/file-dropzone";
-import { PriorityBadge, WorkStatusBadge } from "@/components/shared/badges";
+import { WorkStatusBadge, QueueStatusBadge } from "@/components/shared/badges";
 import { useApp } from "@/contexts/app-context";
 import { useAuth } from "@/contexts/auth-context";
-import { PROJECTS } from "@/data/projects";
 import { todayISO } from "@/lib/utils";
-import type { Attachment, Priority, ReviewStatus, WorkStatus } from "@/types";
+import type { QueueStatus, WorkStatus } from "@/types";
+import { ApiError } from "@/services/api-client";
 
 const schema = z.object({
   date: z.string().min(1, "Date is required"),
-  startTime: z.string().min(1, "Required"),
-  endTime: z.string().min(1, "Required"),
-  project: z.string().min(1, "Select a project"),
-  module: z.string().min(1, "Select a module"),
+  project: z.string().min(1, "Project is required"),
+  section: z.string().min(1, "Section is required"),
+  module: z.string().min(1, "Module is required"),
+  feature: z.string().min(1, "Feature is required"),
   task: z.string().min(3, "Describe the task"),
-  description: z.string().min(10, "Add a short description (min 10 chars)"),
-  priority: z.enum(["low", "medium", "high", "critical"]),
+  description: z.string(),
+  startDate: z.string().min(1, "Start date is required"),
+  dueDate: z.string().min(1, "Due date is required"),
   status: z.enum(["not_started", "in_progress", "blocked", "completed"]),
-  completion: z.number().min(0).max(100),
+  queueStatus: z.enum(["backlog", "todo", "in_progress", "in_review", "done", "on_hold"]),
   issues: z.string(),
   blockers: z.string(),
   solutions: z.string(),
@@ -54,14 +53,6 @@ const schema = z.object({
   tomorrowPlan: z.string(),
 });
 type FormValues = z.infer<typeof schema>;
-
-function hoursBetween(start: string, end: string): number {
-  if (!start || !end) return 0;
-  const [sh, sm] = start.split(":").map(Number);
-  const [eh, em] = end.split(":").map(Number);
-  const diff = (eh * 60 + em - (sh * 60 + sm)) / 60;
-  return Math.max(Math.round(diff * 10) / 10, 0);
-}
 
 export function WorkUpdateForm() {
   const router = useRouter();
@@ -71,32 +62,49 @@ export function WorkUpdateForm() {
   const { user } = useAuth();
 
   const existing = editId ? workUpdates.find((w) => w.id === editId) : undefined;
-  const [attachments, setAttachments] = React.useState<Attachment[]>(existing?.attachments ?? []);
   const [preview, setPreview] = React.useState(false);
+  const [submitting, setSubmitting] = React.useState(false);
 
   const {
     register,
     handleSubmit,
     control,
     watch,
-    setValue,
     getValues,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: existing
-      ? { ...existing }
+      ? {
+          date: existing.date.slice(0, 10),
+          project: existing.project,
+          section: existing.section,
+          module: existing.module,
+          feature: existing.feature,
+          task: existing.task,
+          description: existing.description,
+          startDate: existing.startDate.slice(0, 10),
+          dueDate: existing.dueDate.slice(0, 10),
+          status: existing.status,
+          queueStatus: existing.queueStatus,
+          issues: existing.issues,
+          blockers: existing.blockers,
+          solutions: existing.solutions,
+          achievements: existing.achievements,
+          tomorrowPlan: existing.tomorrowPlan,
+        }
       : {
           date: todayISO(),
-          startTime: "09:30",
-          endTime: "18:00",
           project: "",
+          section: "",
           module: "",
+          feature: "",
           task: "",
           description: "",
-          priority: "medium",
+          startDate: todayISO(),
+          dueDate: todayISO(),
           status: "in_progress",
-          completion: 30,
+          queueStatus: "todo",
           issues: "",
           blockers: "",
           solutions: "",
@@ -105,37 +113,28 @@ export function WorkUpdateForm() {
         },
   });
 
-  const selectedProject = watch("project");
-  const start = watch("startTime");
-  const end = watch("endTime");
-  const completion = watch("completion");
-  const hours = hoursBetween(start, end);
-  const modules = PROJECTS.find((p) => p.name === selectedProject)?.modules ?? [];
-
   const build = (isDraft: boolean) => {
     const v = getValues();
-    return {
-      employeeId: user!.id,
-      ...v,
-      hoursWorked: hoursBetween(v.startTime, v.endTime),
-      attachments,
-      reviewStatus: (isDraft ? existing?.reviewStatus ?? "pending" : "pending") as ReviewStatus,
-      isDraft,
-      submittedAt: isDraft ? existing?.submittedAt ?? null : new Date().toISOString(),
-      comments: existing?.comments ?? [],
-    };
+    return { ...v, teamId: user?.teamId ?? undefined, isDraft };
   };
 
-  const onSubmit = (isDraft: boolean) => {
-    const payload = build(isDraft);
-    if (existing) {
-      updateWorkUpdate(existing.id, payload);
-      toast.success(isDraft ? "Draft saved" : "Update resubmitted");
-    } else {
-      addWorkUpdate(payload);
-      toast.success(isDraft ? "Draft saved" : "Update submitted for review");
+  const onSubmit = async (isDraft: boolean) => {
+    setSubmitting(true);
+    try {
+      const payload = build(isDraft);
+      if (existing) {
+        await updateWorkUpdate(existing.id, payload);
+        toast.success(isDraft ? "Draft saved" : "Update resubmitted");
+      } else {
+        await addWorkUpdate(payload);
+        toast.success(isDraft ? "Draft saved" : "Update submitted for review");
+      }
+      router.push("/work-updates");
+    } catch (err) {
+      toast.error("Could not save this update", { description: err instanceof ApiError ? err.message : undefined });
+    } finally {
+      setSubmitting(false);
     }
-    router.push("/work-updates");
   };
 
   const saveDraft = handleSubmit(
@@ -157,10 +156,10 @@ export function WorkUpdateForm() {
       />
 
       <form onSubmit={handleSubmit(() => onSubmit(false))} className="space-y-6">
-        {/* Time & scope */}
+        {/* Scope */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Time & Scope</CardTitle>
+            <CardTitle className="text-base">Scope</CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5">
@@ -169,83 +168,14 @@ export function WorkUpdateForm() {
               {errors.date && <p className="text-xs text-destructive">{errors.date.message}</p>}
             </div>
             <div className="space-y-1.5">
-              <Label>Start Time</Label>
-              <Input type="time" {...register("startTime")} />
+              <Label>Start Date</Label>
+              <Input type="date" {...register("startDate")} />
+              {errors.startDate && <p className="text-xs text-destructive">{errors.startDate.message}</p>}
             </div>
             <div className="space-y-1.5">
-              <Label>End Time</Label>
-              <Input type="time" {...register("endTime")} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Hours Worked</Label>
-              <div className="flex h-9 items-center rounded-lg border bg-muted/40 px-3 font-mono text-sm font-semibold tabular-nums">
-                {hours}h
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Project</Label>
-              <Controller
-                control={control}
-                name="project"
-                render={({ field }) => (
-                  <Select
-                    value={field.value}
-                    onValueChange={(v) => {
-                      field.onChange(v);
-                      setValue("module", "");
-                    }}
-                  >
-                    <SelectTrigger aria-invalid={!!errors.project}>
-                      <SelectValue placeholder="Select project" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PROJECTS.map((p) => (
-                        <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-              {errors.project && <p className="text-xs text-destructive">{errors.project.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Module</Label>
-              <Controller
-                control={control}
-                name="module"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange} disabled={!selectedProject}>
-                    <SelectTrigger aria-invalid={!!errors.module}>
-                      <SelectValue placeholder={selectedProject ? "Select module" : "Pick a project first"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {modules.map((m) => (
-                        <SelectItem key={m} value={m}>{m}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-              {errors.module && <p className="text-xs text-destructive">{errors.module.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Priority</Label>
-              <Controller
-                control={control}
-                name="priority"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={(v) => field.onChange(v as Priority)}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="low">Low</SelectItem>
-                      <SelectItem value="medium">Medium</SelectItem>
-                      <SelectItem value="high">High</SelectItem>
-                      <SelectItem value="critical">Critical</SelectItem>
-                    </SelectContent>
-                  </Select>
-                )}
-              />
+              <Label>Due Date</Label>
+              <Input type="date" {...register("dueDate")} />
+              {errors.dueDate && <p className="text-xs text-destructive">{errors.dueDate.message}</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Status</Label>
@@ -265,6 +195,42 @@ export function WorkUpdateForm() {
                 )}
               />
             </div>
+
+            <div className="space-y-1.5">
+              <Label>Project</Label>
+              <Input placeholder="e.g. Daily Work Management System" {...register("project")} aria-invalid={!!errors.project} />
+              {errors.project && <p className="text-xs text-destructive">{errors.project.message}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Section</Label>
+              <Input placeholder="e.g. Backend" {...register("section")} aria-invalid={!!errors.section} />
+              {errors.section && <p className="text-xs text-destructive">{errors.section.message}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Module</Label>
+              <Input placeholder="e.g. Auth" {...register("module")} aria-invalid={!!errors.module} />
+              {errors.module && <p className="text-xs text-destructive">{errors.module.message}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Queue Status</Label>
+              <Controller
+                control={control}
+                name="queueStatus"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={(v) => field.onChange(v as QueueStatus)}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="backlog">Backlog</SelectItem>
+                      <SelectItem value="todo">To Do</SelectItem>
+                      <SelectItem value="in_progress">In Progress</SelectItem>
+                      <SelectItem value="in_review">In Review</SelectItem>
+                      <SelectItem value="done">Done</SelectItem>
+                      <SelectItem value="on_hold">On Hold</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </div>
           </CardContent>
         </Card>
 
@@ -275,33 +241,18 @@ export function WorkUpdateForm() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
+              <Label>Feature</Label>
+              <Input placeholder="e.g. Login" {...register("feature")} aria-invalid={!!errors.feature} />
+              {errors.feature && <p className="text-xs text-destructive">{errors.feature.message}</p>}
+            </div>
+            <div className="space-y-1.5">
               <Label>Task</Label>
               <Input placeholder="e.g. Implement token refresh flow" {...register("task")} aria-invalid={!!errors.task} />
               {errors.task && <p className="text-xs text-destructive">{errors.task.message}</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Description</Label>
-              <Textarea rows={4} placeholder="What did you work on and how?" {...register("description")} aria-invalid={!!errors.description} />
-              {errors.description && <p className="text-xs text-destructive">{errors.description.message}</p>}
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label>Completion</Label>
-                <span className="text-sm font-semibold tabular-nums">{completion}%</span>
-              </div>
-              <Controller
-                control={control}
-                name="completion"
-                render={({ field }) => (
-                  <Slider
-                    value={[field.value]}
-                    onValueChange={(v) => field.onChange(v[0])}
-                    min={0}
-                    max={100}
-                    step={5}
-                  />
-                )}
-              />
+              <Textarea rows={4} placeholder="What did you work on and how?" {...register("description")} />
             </div>
           </CardContent>
         </Card>
@@ -335,25 +286,28 @@ export function WorkUpdateForm() {
           </CardContent>
         </Card>
 
-        {/* Attachments */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Attachments</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <FileDropzone value={attachments} onChange={setAttachments} />
-          </CardContent>
-        </Card>
+        {existing && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Attachments</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">
+                Attachments can be added once this update is saved — open it from the list to upload files.
+              </p>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Actions */}
         <div className="sticky bottom-4 flex flex-col gap-2 rounded-xl border bg-card/90 p-3 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-end">
           <Button type="button" variant="ghost" onClick={() => setPreview(true)} className="sm:mr-auto">
             <Eye className="size-4" /> Preview
           </Button>
-          <Button type="button" variant="outline" onClick={saveDraft}>
+          <Button type="button" variant="outline" onClick={saveDraft} disabled={submitting}>
             <Save className="size-4" /> Save Draft
           </Button>
-          <Button type="submit">
+          <Button type="submit" disabled={submitting}>
             <Send className="size-4" /> {existing ? "Resubmit" : "Submit Update"}
           </Button>
         </div>
@@ -371,16 +325,11 @@ export function WorkUpdateForm() {
               <span className="rounded bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                 {watch("project") || "No project"}
               </span>
-              <PriorityBadge priority={watch("priority")} />
               <WorkStatusBadge status={watch("status")} />
-              <span className="ml-auto text-xs text-muted-foreground">{hours}h</span>
+              <QueueStatusBadge status={watch("queueStatus")} />
             </div>
             <p className="font-semibold">{watch("task") || "Untitled task"}</p>
             <p className="text-muted-foreground">{watch("description") || "No description yet."}</p>
-            <div className="rounded-lg bg-muted/40 p-3 text-xs">
-              <span className="font-medium">Completion:</span> {completion}% ·{" "}
-              <span className="font-medium">Attachments:</span> {attachments.length}
-            </div>
             {watch("tomorrowPlan") && (
               <p className="text-xs"><span className="font-medium">Tomorrow:</span> {watch("tomorrowPlan")}</p>
             )}

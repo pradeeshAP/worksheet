@@ -1,6 +1,7 @@
 import {
   Bell,
   CalendarDays,
+  CheckSquare,
   LayoutDashboard,
   ListChecks,
   Settings,
@@ -21,6 +22,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Daily Work Updates", href: "/work-updates", icon: ListChecks, badgeKey: "pendingReviews" },
+  { label: "Daily Tasks", href: "/tasks", icon: CheckSquare },
   { label: "Calendar", href: "/calendar", icon: CalendarDays },
   { label: "Employees", href: "/employees", icon: Users, requires: "canViewOtherEmployees" },
   { label: "Notifications", href: "/notifications", icon: Bell, badgeKey: "unreadNotifications" },

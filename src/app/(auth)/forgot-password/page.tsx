@@ -10,6 +10,7 @@ import { ArrowLeft, Loader2, MailCheck, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { authApi } from "@/services/api";
 
 const schema = z.object({ email: z.string().email("Enter a valid email address") });
 type FormValues = z.infer<typeof schema>;
@@ -25,9 +26,12 @@ export default function ForgotPasswordPage() {
 
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true);
-    await new Promise((r) => setTimeout(r, 800));
-    setSubmitting(false);
-    setSent(values.email);
+    try {
+      await authApi.forgotPassword(values.email);
+      setSent(values.email);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (sent) {
@@ -44,10 +48,7 @@ export default function ForgotPasswordPage() {
           </p>
         </div>
         <div className="space-y-2">
-          <Button asChild className="w-full" size="lg">
-            <Link href="/reset-password">Open reset link (demo)</Link>
-          </Button>
-          <Button asChild variant="ghost" className="w-full">
+          <Button asChild variant="outline" className="w-full">
             <Link href="/login">
               <ArrowLeft className="size-4" /> Back to sign in
             </Link>

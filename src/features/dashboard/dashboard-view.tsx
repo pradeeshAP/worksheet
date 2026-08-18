@@ -13,26 +13,22 @@ import {
   ListChecks,
   MessageSquare,
   Plus,
-  Search,
   Timer,
   TrendingUp,
   UserCheck,
-  Users,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { StatCard } from "@/components/shared/stat-card";
 import { PageHeader } from "@/components/shared/page-header";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { PriorityBadge, ReviewStatusBadge, WorkStatusBadge } from "@/components/shared/badges";
+import { ReviewStatusBadge, WorkStatusBadge } from "@/components/shared/badges";
 import { ClockWidget } from "@/components/shell/digital-clock";
 import { MiniCalendar } from "@/components/shared/mini-calendar";
-import { AttendanceWidget } from "@/features/attendance/attendance-widget";
 import { EmployeeActivityChart, ProductivityBarChart, WorkTrendChart } from "./charts";
 import { useApp } from "@/contexts/app-context";
 import { useAuth } from "@/contexts/auth-context";
@@ -43,7 +39,7 @@ import {
   getWeeklyProductivity,
   getWorkTrend,
 } from "@/lib/analytics";
-import { cn, formatDate, timeAgo } from "@/lib/utils";
+import { formatDate, timeAgo } from "@/lib/utils";
 
 function useToday() {
   return React.useMemo(() => new Date().toISOString().slice(0, 10), []);
@@ -52,10 +48,10 @@ function useToday() {
 export function DashboardView() {
   const { user } = useAuth();
   const router = useRouter();
-  const { workUpdates, events, employees, activities, attendance, getEmployee } = useApp();
+  const { workUpdates, events, employees, activities, getEmployee } = useApp();
   const today = useToday();
   const [greeting, setGreeting] = React.useState("Welcome back");
-  const [empQuery, setEmpQuery] = React.useState("");
+  const [pendingFilterId, setPendingFilterId] = React.useState("all");
 
   React.useEffect(() => {
     const h = new Date().getHours();
@@ -94,34 +90,14 @@ export function DashboardView() {
   const monthly = React.useMemo(() => getMonthlyProductivity(submitted), [submitted]);
   const activity = React.useMemo(() => getEmployeeActivity(submitted, employees), [submitted, employees]);
 
-  // Attendance — derived from live clock-in records
-  const todaysAttendance = attendance.filter((a) => a.date === today);
-  const clockedInIds = new Set(
-    todaysAttendance.filter((a) => a.clockIn && !a.clockOut).map((a) => a.employeeId)
-  );
-  const onBreakCount = todaysAttendance.filter(
-    (a) => a.clockIn && !a.clockOut && a.breaks.some((b) => b.end === null)
-  ).length;
-  const present = clockedInIds.size;
-  const onLeave = employees.filter((e) => e.status === "on_leave").length;
-  const absent = Math.max(activeEmployees.length - present - onLeave, 0);
-
-  const empResults = empQuery
-    ? employees
-        .filter(
-          (e) =>
-            e.name.toLowerCase().includes(empQuery.toLowerCase()) ||
-            e.department.toLowerCase().includes(empQuery.toLowerCase()) ||
-            e.employeeId.toLowerCase().includes(empQuery.toLowerCase())
-        )
-        .slice(0, 5)
-    : [];
+  const pendingWork = submitted.filter((w) => w.status !== "completed");
+  const filteredPendingWork = pendingFilterId === "all" ? pendingWork : pendingWork.filter((w) => w.employeeId === pendingFilterId);
 
   const stats = [
-    { label: "Today's Updates", value: todaysUpdates.length, icon: ListChecks, accent: "primary" as const, hint: `${activeEmployees.length - present} pending`, trend: { value: 12, positive: true } },
+    { label: "Today's Updates", value: todaysUpdates.length, icon: ListChecks, accent: "primary" as const, hint: `${pendingWork.length} pending`, trend: { value: 12, positive: true } },
     { label: "Pending Reviews", value: pendingReviews.length, icon: FileClock, accent: "warning" as const, hint: "awaiting action" },
     { label: "Completed Today", value: completedToday.length, icon: CheckCircle2, accent: "success" as const, trend: { value: 8, positive: true } },
-    { label: "Employees Working", value: `${present}/${activeEmployees.length}`, icon: UserCheck, accent: "info" as const, hint: "checked in" },
+    { label: "Active Employees", value: `${activeEmployees.length}/${employees.length}`, icon: UserCheck, accent: "info" as const, hint: "on the team" },
     { label: "Meetings Today", value: meetingsToday.length, icon: Clock3, accent: "primary" as const, hint: "scheduled" },
     { label: "Upcoming Deadlines", value: upcomingDeadlines.length, icon: Timer, accent: "destructive" as const, hint: "this week" },
   ];
@@ -216,7 +192,6 @@ export function DashboardView() {
                       </p>
                     </div>
                     <div className="hidden items-center gap-2 sm:flex">
-                      <PriorityBadge priority={w.priority} />
                       <WorkStatusBadge status={w.status} />
                     </div>
                     <ReviewStatusBadge status={w.reviewStatus} />
@@ -291,39 +266,48 @@ export function DashboardView() {
 
         {/* Side column */}
         <div className="space-y-6">
-          <AttendanceWidget />
-
           <ClockWidget />
 
-          {/* Attendance */}
+          {/* Pending work, filterable by employee */}
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Users className="size-4 text-primary" /> Team Attendance
+                <ListChecks className="size-4 text-primary" /> Pending Work
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="grid grid-cols-4 gap-2 text-center">
-                {[
-                  { label: "Present", value: present, cls: "text-success" },
-                  { label: "On Break", value: onBreakCount, cls: "text-warning" },
-                  { label: "On Leave", value: onLeave, cls: "text-info" },
-                  { label: "Absent", value: absent, cls: "text-destructive" },
-                ].map((a) => (
-                  <div key={a.label} className="rounded-lg border bg-card p-3">
-                    <div className={cn("text-xl font-semibold tabular-nums", a.cls)}>{a.value}</div>
-                    <div className="text-[11px] text-muted-foreground">{a.label}</div>
-                  </div>
-                ))}
-              </div>
-              <div>
-                <div className="mb-1 flex justify-between text-xs">
-                  <span className="text-muted-foreground">Attendance rate</span>
-                  <span className="font-medium">
-                    {Math.round((present / Math.max(activeEmployees.length, 1)) * 100)}%
-                  </span>
-                </div>
-                <Progress value={(present / Math.max(activeEmployees.length, 1)) * 100} indicatorClassName="bg-success" />
+              <Select value={pendingFilterId} onValueChange={setPendingFilterId}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="All employees" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All employees</SelectItem>
+                  {employees.map((e) => (
+                    <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div className="space-y-1">
+                {filteredPendingWork.slice(0, 6).map((w) => {
+                  const emp = getEmployee(w.employeeId);
+                  return (
+                    <button
+                      key={w.id}
+                      onClick={() => router.push(`/work-updates?id=${w.id}`)}
+                      className="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-accent/60"
+                    >
+                      {emp && <UserAvatar employee={emp} className="size-8" />}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{w.task}</p>
+                        <p className="truncate text-xs text-muted-foreground">{emp?.name} · {w.project}</p>
+                      </div>
+                      <WorkStatusBadge status={w.status} />
+                    </button>
+                  );
+                })}
+                {filteredPendingWork.length === 0 && (
+                  <p className="py-3 text-center text-sm text-muted-foreground">Nothing pending 🎉</p>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -369,42 +353,6 @@ export function DashboardView() {
             </CardContent>
           </Card>
 
-          {/* Quick employee search */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Quick Employee Search</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={empQuery}
-                  onChange={(e) => setEmpQuery(e.target.value)}
-                  placeholder="Search by name, dept, ID…"
-                  className="pl-9"
-                />
-              </div>
-              <div className="space-y-1">
-                {empResults.map((e) => (
-                  <button
-                    key={e.id}
-                    onClick={() => router.push(`/employees/${e.id}`)}
-                    className="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-accent/60"
-                  >
-                    <UserAvatar employee={e} className="size-8" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{e.name}</p>
-                      <p className="truncate text-xs text-muted-foreground">{e.designation}</p>
-                    </div>
-                    <Badge variant="muted" className="text-[10px]">{e.employeeId}</Badge>
-                  </button>
-                ))}
-                {empQuery && empResults.length === 0 && (
-                  <p className="py-3 text-center text-sm text-muted-foreground">No matches found.</p>
-                )}
-              </div>
-            </CardContent>
-          </Card>
         </div>
       </div>
     </div>

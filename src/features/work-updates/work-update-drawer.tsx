@@ -21,16 +21,17 @@ import {
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { PriorityBadge, ReviewStatusBadge, WorkStatusBadge } from "@/components/shared/badges";
+import { QueueStatusBadge, ReviewStatusBadge, VerificationStatusBadge, WorkStatusBadge } from "@/components/shared/badges";
 import { CommentThread } from "./comment-thread";
 import { useApp } from "@/contexts/app-context";
 import { useAuth } from "@/contexts/auth-context";
 import { usePermissions } from "@/hooks/use-permissions";
 import { cn, formatDate } from "@/lib/utils";
 import type { ReviewStatus, WorkUpdate } from "@/types";
+import { apiClient } from "@/services/api-client";
+import { workUpdatesApi } from "@/services/api";
 
 function Field({
   icon: Icon,
@@ -76,7 +77,7 @@ export function WorkUpdateDrawer({
   open: boolean;
   onOpenChange: (v: boolean) => void;
 }) {
-  const { getEmployee, setReviewStatus } = useApp();
+  const { getEmployee, setReviewStatus, addComment } = useApp();
   const { user } = useAuth();
   const { can } = usePermissions();
   const router = useRouter();
@@ -86,8 +87,8 @@ export function WorkUpdateDrawer({
   const isOwner = user?.id === work.employeeId;
   const canReview = can("canReviewWork") && !isOwner;
 
-  const applyReview = (status: ReviewStatus) => {
-    setReviewStatus(work.id, status);
+  const applyReview = async (status: ReviewStatus) => {
+    await setReviewStatus(work.id, status);
     toast.success(`Update ${status.replace("_", " ")}`, {
       description: `${emp?.name}'s update on ${work.project}.`,
     });
@@ -115,8 +116,8 @@ export function WorkUpdateDrawer({
               {work.project}
             </span>
             <span className="rounded-md bg-muted px-2 py-1 text-xs">{work.module}</span>
-            <PriorityBadge priority={work.priority} />
             <WorkStatusBadge status={work.status} />
+            <QueueStatusBadge status={work.queueStatus} />
             <span className="ml-auto text-xs text-muted-foreground">{formatDate(work.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>
           </div>
         </div>
@@ -132,9 +133,9 @@ export function WorkUpdateDrawer({
             {/* Meta grid */}
             <div className="grid grid-cols-3 gap-3">
               {[
-                { label: "Start", value: work.startTime },
-                { label: "End", value: work.endTime },
-                { label: "Hours", value: `${work.hoursWorked}h` },
+                { label: "Start", value: formatDate(work.startDate, { day: "numeric", month: "short" }) },
+                { label: "Due", value: formatDate(work.dueDate, { day: "numeric", month: "short" }) },
+                { label: "End", value: work.endDate ? formatDate(work.endDate, { day: "numeric", month: "short" }) : "—" },
               ].map((m) => (
                 <div key={m.label} className="rounded-lg border bg-muted/30 p-3">
                   <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -145,15 +146,9 @@ export function WorkUpdateDrawer({
               ))}
             </div>
 
-            <div>
-              <div className="mb-1.5 flex items-center justify-between text-sm">
-                <span className="font-medium">Completion</span>
-                <span className="font-semibold tabular-nums">{work.completion}%</span>
-              </div>
-              <Progress
-                value={work.completion}
-                indicatorClassName={work.completion === 100 ? "bg-success" : "bg-primary"}
-              />
+            <div className="flex items-center justify-between rounded-lg border bg-muted/30 p-3">
+              <span className="text-sm font-medium">Verification</span>
+              <VerificationStatusBadge status={work.verificationStatus} />
             </div>
 
             <Separator />
@@ -181,7 +176,22 @@ export function WorkUpdateDrawer({
                         <p className="truncate text-sm font-medium">{a.name}</p>
                         <p className="text-xs text-muted-foreground">{(a.size / 1024).toFixed(0)} KB</p>
                       </div>
-                      <Button variant="ghost" size="sm">Download</Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={async () => {
+                          const res = await apiClient.getRaw(workUpdatesApi.attachmentDownloadUrl(work.id, a.id));
+                          const blob = await res.blob();
+                          const url = URL.createObjectURL(blob);
+                          const link = document.createElement("a");
+                          link.href = url;
+                          link.download = a.name;
+                          link.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                      >
+                        Download
+                      </Button>
                     </div>
                   ))}
                 </div>
@@ -190,7 +200,10 @@ export function WorkUpdateDrawer({
 
             <Separator />
 
-            <CommentThread work={work} />
+            <CommentThread
+              comments={work.comments}
+              onSubmit={(body, parentId) => user && addComment(work.id, user.id, body, parentId)}
+            />
           </div>
         </ScrollArea>
 

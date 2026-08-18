@@ -83,7 +83,7 @@ export function Topbar() {
 
       <Breadcrumb />
 
-      <div className="flex flex-1 items-center justify-end gap-1.5 sm:gap-2">
+      <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2">
         <div className="hidden sm:block">
           <GlobalSearch />
         </div>

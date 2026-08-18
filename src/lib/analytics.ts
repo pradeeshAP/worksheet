@@ -2,6 +2,20 @@ import type { Employee, WorkUpdate } from "@/types";
 
 const DAY = 86400000;
 
+/** The backend doesn't track logged hours or a completion percentage — approximate both from status. */
+function statusCompletion(status: WorkUpdate["status"]): number {
+  switch (status) {
+    case "completed":
+      return 100;
+    case "in_progress":
+      return 60;
+    case "blocked":
+      return 30;
+    default:
+      return 0;
+  }
+}
+
 function dateKey(offsetDays: number): { iso: string; label: string; weekday: string } {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
@@ -23,7 +37,7 @@ export function getWorkTrend(updates: WorkUpdate[], days = 14) {
       label,
       submitted: dayUpdates.length,
       completed: dayUpdates.filter((u) => u.status === "completed").length,
-      hours: Math.round(dayUpdates.reduce((s, u) => s + u.hoursWorked, 0)),
+      hours: Math.round(dayUpdates.reduce((s, u) => s + statusCompletion(u.status) / 100 * 8, 0)),
     });
   }
   return rows;
@@ -39,7 +53,7 @@ export function getWeeklyProductivity(updates: WorkUpdate[]) {
     .forEach((u) => {
       const wd = new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(new Date(u.date));
       if (!buckets[wd]) buckets[wd] = { total: 0, count: 0 };
-      buckets[wd].total += u.completion;
+      buckets[wd].total += statusCompletion(u.status);
       buckets[wd].count += 1;
     });
   return order.map((d) => ({
@@ -62,7 +76,7 @@ export function getMonthlyProductivity(updates: WorkUpdate[]) {
     });
     rows.push({
       label: `Week ${4 - w}`,
-      hours: Math.round(inWeek.reduce((s, u) => s + u.hoursWorked, 0)),
+      hours: Math.round(inWeek.reduce((s, u) => s + statusCompletion(u.status) / 100 * 8, 0)),
       updates: inWeek.length,
     });
   }

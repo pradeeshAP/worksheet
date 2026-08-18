@@ -2,16 +2,18 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { motion } from "motion/react";
 import { toast } from "sonner";
-import { CheckCircle2, KeyRound, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, KeyRound, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/shared/password-input";
+import { authApi } from "@/services/api";
+import { ApiError } from "@/services/api-client";
 
 const schema = z
   .object({
@@ -22,23 +24,61 @@ const schema = z
 type FormValues = z.infer<typeof schema>;
 
 export default function ResetPasswordPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <ResetPasswordForm />
+    </React.Suspense>
+  );
+}
+
+function ResetPasswordForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const token = searchParams.get("token");
   const [submitting, setSubmitting] = React.useState(false);
   const [done, setDone] = React.useState(false);
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors },
   } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
-  const onSubmit = async () => {
+  const onSubmit = async (values: FormValues) => {
+    if (!token) return;
     setSubmitting(true);
-    await new Promise((r) => setTimeout(r, 800));
-    setSubmitting(false);
-    setDone(true);
-    toast.success("Password updated");
-    setTimeout(() => router.replace("/login"), 1600);
+    try {
+      await authApi.resetPassword(token, values.password, values.confirm);
+      setDone(true);
+      toast.success("Password updated");
+      setTimeout(() => router.replace("/login"), 1600);
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "Could not reset your password.";
+      setError("password", { message });
+      toast.error("Reset failed", { description: message });
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  if (!token) {
+    return (
+      <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="space-y-5 text-center">
+        <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-destructive/12 text-destructive">
+          <AlertTriangle className="size-7" />
+        </div>
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-tight">Invalid reset link</h1>
+          <p className="text-sm text-muted-foreground">
+            This link is missing its reset token. Request a new one from the sign-in page.
+          </p>
+        </div>
+        <Button asChild className="w-full" size="lg">
+          <Link href="/forgot-password">Request a new link</Link>
+        </Button>
+      </motion.div>
+    );
+  }
 
   if (done) {
     return (

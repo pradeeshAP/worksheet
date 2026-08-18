@@ -31,13 +31,23 @@ export interface WorkVisibility {
   employeeIds: string[]; // used when scope === "custom"
 }
 
+export type TeamRole = "head" | "lead" | "member";
+export type WorkMode = "onsite" | "remote" | "hybrid";
+export type EmploymentType = "full_time" | "part_time" | "contract" | "intern";
+
+export interface EmergencyContact {
+  name: string;
+  relation: string;
+  phone: string;
+}
+
 export interface Employee {
   id: string;
   employeeId: string; // ASC-0001
   name: string;
   email: string;
   phone: string;
-  avatar?: string;
+  avatar?: string | null;
   department: string;
   designation: string;
   role: Role;
@@ -47,7 +57,25 @@ export interface Employee {
   location: string;
   permissions: Permissions;
   workVisibility: WorkVisibility;
-  passwordLastReset?: string;
+  passwordLastReset?: string | null;
+  teamId?: string | null;
+  teamRole?: TeamRole | null;
+  bio?: string | null;
+  skills?: string[];
+  dateOfBirth?: string | null;
+  gender?: string | null;
+  bloodGroup?: string | null;
+  maritalStatus?: string | null;
+  address?: string | null;
+  emergencyContact?: EmergencyContact | null;
+  workMode?: WorkMode | null;
+  employmentType?: EmploymentType | null;
+  shift?: string | null;
+  experienceYears?: number | null;
+  github?: string | null;
+  linkedin?: string | null;
+  website?: string | null;
+  notificationPreferences?: Record<string, boolean> | null;
 }
 
 /* --------------------------------- Attendance ---------------------------- */
@@ -69,9 +97,54 @@ export interface AttendanceRecord {
 
 export type AttendanceState = "not_clocked_in" | "working" | "on_break" | "clocked_out";
 
-export type Priority = "low" | "medium" | "high" | "critical";
 export type WorkStatus = "not_started" | "in_progress" | "blocked" | "completed";
+export type QueueStatus = "backlog" | "todo" | "in_progress" | "in_review" | "done" | "on_hold";
 export type ReviewStatus = "pending" | "approved" | "needs_changes" | "rejected" | "reviewed";
+export type VerificationStatus = "not_submitted" | "pending" | "verified" | "rework";
+export type RemarkType = "remark" | "rework";
+export type TaskPriority = "low" | "medium" | "high";
+
+/**
+ * A Task is assigned top-down (CTO/lead -> employee), distinct from
+ * WorkUpdate's self-attributed daily logging — a completely separate
+ * record type, not a variant of it.
+ */
+export interface TaskParticipant {
+  id: string;
+  name: string;
+  designation: string;
+  avatar: string | null;
+}
+
+export interface Task {
+  id: string;
+  assignedById: string;
+  assigneeId: string;
+  /** Embedded regardless of the viewer's employee-directory visibility scope, so a task's
+   * participants are always nameable to each other even when the general roster hides them. */
+  assignee?: TaskParticipant;
+  assignedBy?: TaskParticipant;
+  verifier?: TaskParticipant | null;
+  project: string;
+  section: string;
+  module: string;
+  feature: string;
+  featureName: string;
+  startDate: string; // ISO date
+  dueDate: string; // ISO date
+  endDate: string | null;
+  status: WorkStatus;
+  queueStatus: QueueStatus;
+  priority: TaskPriority;
+  verificationStatus: VerificationStatus;
+  verifiedById: string | null;
+  verifiedAt: string | null;
+  remarks: string;
+  blockers: string;
+  comments: WorkComment[];
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface Attachment {
   id: string;
@@ -89,20 +162,33 @@ export interface WorkComment {
   mentions?: string[]; // employee ids
 }
 
+export interface Remark {
+  id: string;
+  authorId: string;
+  type: RemarkType;
+  body: string;
+  createdAt: string;
+  resolved: boolean;
+  resolvedAt: string | null;
+}
+
 export interface WorkUpdate {
   id: string;
   employeeId: string;
   date: string; // ISO date (one per day)
-  startTime: string; // "09:30"
-  endTime: string; // "18:00"
-  hoursWorked: number;
   project: string;
+  teamId: string;
+  section: string;
   module: string;
+  feature: string;
   task: string;
   description: string;
-  priority: Priority;
+  assignorId: string | null;
+  startDate: string;
+  dueDate: string;
+  endDate: string | null;
   status: WorkStatus;
-  completion: number; // 0-100
+  queueStatus: QueueStatus;
   issues: string;
   blockers: string;
   solutions: string;
@@ -110,9 +196,13 @@ export interface WorkUpdate {
   tomorrowPlan: string;
   attachments: Attachment[];
   reviewStatus: ReviewStatus;
+  verificationStatus: VerificationStatus;
+  verifiedById: string | null;
+  verifiedAt: string | null;
   isDraft: boolean;
   submittedAt: string | null;
   comments: WorkComment[];
+  remarks: Remark[];
 }
 
 export type EventCategory =
@@ -148,6 +238,11 @@ export type NotificationType =
   | "deadline_reminder"
   | "event_reminder"
   | "approval"
+  | "remark_added"
+  | "rework_requested"
+  | "work_verified"
+  | "task_assigned"
+  | "delayed_work"
   | "system";
 
 export interface AppNotification {
@@ -157,8 +252,23 @@ export interface AppNotification {
   body: string;
   createdAt: string;
   read: boolean;
-  actorId?: string;
+  actorId?: string | null;
+  recipientId?: string | null;
   href?: string;
+}
+
+export type TeamType = "frontend" | "backend" | "qa" | "design" | "devops" | "data" | "product";
+
+export interface Team {
+  id: string;
+  name: string;
+  code: string;
+  type: TeamType;
+  color: string;
+  description: string;
+  focus: string;
+  headId: string;
+  leadId: string;
 }
 
 export interface Project {
@@ -189,4 +299,28 @@ export interface ActivityItem {
   target: string;
   createdAt: string;
   type: "work" | "comment" | "review" | "event" | "employee" | "auth";
+}
+
+/* ------------------------------ Company Settings --------------------------- */
+
+export interface CompanySettings {
+  id: string;
+  name: string;
+  legalName: string | null;
+  tagline: string | null;
+  product: string | null;
+  industry: string | null;
+  website: string | null;
+  supportEmail: string | null;
+  supportPhone: string | null;
+  addressLine: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  postalCode: string | null;
+  timezone: string;
+  foundedYear: number | null;
+  taxId: string | null;
+  logoUrl: string | null;
+  updatedAt: string;
 }

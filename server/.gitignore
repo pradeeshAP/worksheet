@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+.next/
+
+# Env
+.env
+.env.*.local
+
+# Prisma
+prisma/*.db
+
+# Local file attachment storage — not durable, not meant for git
+uploads/*
+!uploads/.gitkeep
+
+# Test coverage
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store

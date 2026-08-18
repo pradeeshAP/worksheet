@@ -1,16 +1,22 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
-  PRIORITY_META,
+  QUEUE_STATUS_META,
   REVIEW_STATUS_META,
+  VERIFICATION_STATUS_META,
   WORK_STATUS_META,
 } from "@/constants";
-import type { EmployeeStatus, Priority, ReviewStatus, WorkStatus } from "@/types";
+import type { EmployeeStatus, QueueStatus, ReviewStatus, VerificationStatus, WorkStatus } from "@/types";
 
 type BadgeVariant = React.ComponentProps<typeof Badge>["variant"];
 
-export function PriorityBadge({ priority }: { priority: Priority }) {
-  const meta = PRIORITY_META[priority];
+export function QueueStatusBadge({ status }: { status: QueueStatus }) {
+  const meta = QUEUE_STATUS_META[status];
+  return <Badge variant={meta.badge as BadgeVariant}>{meta.label}</Badge>;
+}
+
+export function VerificationStatusBadge({ status }: { status: VerificationStatus }) {
+  const meta = VERIFICATION_STATUS_META[status];
   return (
     <Badge variant={meta.badge as BadgeVariant} className="gap-1.5">
       <span className={cn("size-1.5 rounded-full", meta.dot)} />
