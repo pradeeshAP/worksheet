@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { Camera, X } from "lucide-react";
+import { X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -22,8 +22,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Textarea } from "@/components/ui/textarea";
+import { AvatarUpload } from "@/components/shared/avatar-upload";
 import { PermissionsEditor } from "./permissions-editor";
 import { VisibilityEditor } from "./visibility-editor";
 import { useApp } from "@/contexts/app-context";
@@ -34,7 +34,6 @@ import {
   LOCATIONS,
   SUPER_ADMIN_PERMISSIONS,
 } from "@/constants";
-import { avatarColor, initials } from "@/lib/utils";
 import type { EmergencyContact, Employee, EmployeeStatus, EmploymentType, Permissions, Role, WorkMode, WorkVisibility } from "@/types";
 
 export function EmployeeFormDialog({
@@ -59,6 +58,7 @@ export function EmployeeFormDialog({
       employeeId: nextId,
       name: "",
       email: "",
+      avatar: null as string | null,
       phone: "+91 ",
       department: DEPARTMENTS[0] as string,
       designation: DESIGNATIONS[2] as string,
@@ -159,17 +159,16 @@ export function EmployeeFormDialog({
           </TabsList>
 
           <TabsContent value="details" className="max-h-[56vh] space-y-4 overflow-y-auto pt-4 pr-1">
-            <div className="flex items-center gap-4">
-              <div className="relative">
-                <Avatar className="size-16">
-                  <AvatarFallback style={{ background: avatarColor(form.name || "New"), color: "#0b0b12" }} className="text-lg font-semibold">
-                    {initials(form.name || "N A")}
-                  </AvatarFallback>
-                </Avatar>
-                <button className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full border-2 border-card bg-primary text-primary-foreground" type="button">
-                  <Camera className="size-3" />
-                </button>
-              </div>
+            <div className="flex flex-wrap items-center gap-4">
+              <AvatarUpload
+                employeeId={employee?.id}
+                name={form.name}
+                avatar={form.avatar}
+                onUploaded={(updated) => {
+                  set("avatar", updated.avatar ?? null);
+                  updateEmployee(updated.id, { avatar: updated.avatar });
+                }}
+              />
               <div className="grid flex-1 grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>Employee ID</Label>

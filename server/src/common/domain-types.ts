@@ -9,6 +9,8 @@ export interface Permissions {
   canManageEmployees: boolean;
   canReviewWork: boolean;
   canExportReports: boolean;
+  /** Grants edit/verify/review rights over ALL tasks, not just ones this person assigned. */
+  canManageAllTasks: boolean;
 }
 
 export interface PermissionEmployee {

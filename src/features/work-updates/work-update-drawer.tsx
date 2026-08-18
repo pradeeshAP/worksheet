@@ -21,6 +21,7 @@ import {
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { QueueStatusBadge, ReviewStatusBadge, VerificationStatusBadge, WorkStatusBadge } from "@/components/shared/badges";
@@ -109,7 +110,7 @@ export function WorkUpdateDrawer({
                 </p>
               </div>
             </div>
-            <ReviewStatusBadge status={work.reviewStatus} />
+            {work.isDraft ? <Badge variant="muted">Draft</Badge> : <ReviewStatusBadge status={work.reviewStatus} />}
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">

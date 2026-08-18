@@ -1,4 +1,5 @@
 import {
+  Archive,
   Bell,
   CalendarDays,
   CheckSquare,
@@ -24,6 +25,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Daily Work Updates", href: "/work-updates", icon: ListChecks, badgeKey: "pendingReviews" },
   { label: "Daily Tasks", href: "/tasks", icon: CheckSquare },
   { label: "Calendar", href: "/calendar", icon: CalendarDays },
+  { label: "Archive", href: "/archive", icon: Archive },
   { label: "Employees", href: "/employees", icon: Users, requires: "canViewOtherEmployees" },
   { label: "Notifications", href: "/notifications", icon: Bell, badgeKey: "unreadNotifications" },
   { label: "Settings", href: "/settings", icon: Settings },

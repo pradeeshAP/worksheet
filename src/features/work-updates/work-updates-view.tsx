@@ -11,6 +11,7 @@ import {
   Rows3,
   Search,
   SlidersHorizontal,
+  Upload,
   X,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -35,7 +36,10 @@ import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { QueueStatusBadge, ReviewStatusBadge, VerificationStatusBadge, WorkStatusBadge } from "@/components/shared/badges";
+import { Badge } from "@/components/ui/badge";
 import { WorkUpdateDrawer } from "./work-update-drawer";
+import { BulkImportDialog } from "@/components/shared/bulk-import-dialog";
+import { workUpdatesApi } from "@/services/api";
 import { useApp } from "@/contexts/app-context";
 import { useAuth } from "@/contexts/auth-context";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -46,7 +50,7 @@ import type { QueueStatus, ReviewStatus, WorkStatus, WorkUpdate } from "@/types"
 type ViewMode = "table" | "cards" | "timeline";
 
 export function WorkUpdatesView() {
-  const { workUpdates, getEmployee } = useApp();
+  const { workUpdates, getEmployee, refresh } = useApp();
   const { user } = useAuth();
   const { isSuperAdmin } = usePermissions();
   const { viewableIds, canViewOthers, viewableEmployees } = useVisibility();
@@ -61,9 +65,12 @@ export function WorkUpdatesView() {
   const [statusFilter, setStatusFilter] = React.useState<WorkStatus | "all">("all");
   const [reviewFilter, setReviewFilter] = React.useState<ReviewStatus | "all">("all");
   const [dateFilter, setDateFilter] = React.useState("");
+  const [dateFrom, setDateFrom] = React.useState("");
+  const [dateTo, setDateTo] = React.useState("");
 
   const [selected, setSelected] = React.useState<WorkUpdate | null>(null);
   const [open, setOpen] = React.useState(false);
+  const [importOpen, setImportOpen] = React.useState(false);
 
   const openDrawer = React.useCallback((w: WorkUpdate) => {
     setSelected(w);
@@ -107,7 +114,10 @@ export function WorkUpdatesView() {
       if (queueFilter !== "all" && w.queueStatus !== queueFilter) return false;
       if (statusFilter !== "all" && w.status !== statusFilter) return false;
       if (reviewFilter !== "all" && w.reviewStatus !== reviewFilter) return false;
-      if (dateFilter && w.date !== dateFilter) return false;
+      const day = w.date.slice(0, 10);
+      if (dateFilter && day !== dateFilter) return false;
+      if (dateFrom && day < dateFrom) return false;
+      if (dateTo && day > dateTo) return false;
       return true;
     })
     .sort((a, b) => +new Date(b.date) - +new Date(a.date) || +new Date(b.submittedAt ?? 0) - +new Date(a.submittedAt ?? 0));
@@ -118,7 +128,9 @@ export function WorkUpdatesView() {
     (queueFilter !== "all" ? 1 : 0) +
     (statusFilter !== "all" ? 1 : 0) +
     (reviewFilter !== "all" ? 1 : 0) +
-    (dateFilter ? 1 : 0);
+    (dateFilter ? 1 : 0) +
+    (dateFrom ? 1 : 0) +
+    (dateTo ? 1 : 0);
 
   const resetFilters = () => {
     setEmpFilter("all");
@@ -127,6 +139,8 @@ export function WorkUpdatesView() {
     setStatusFilter("all");
     setReviewFilter("all");
     setDateFilter("");
+    setDateFrom("");
+    setDateTo("");
     setQuery("");
   };
 
@@ -145,10 +159,26 @@ export function WorkUpdatesView() {
         description={canViewOthers ? "Track, review and discuss the team's daily progress." : "Your daily work log and history."}
         icon={ListChecks}
         actions={
-          <Button onClick={() => router.push("/work-updates/new")}>
-            <Plus className="size-4" /> New Update
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="size-4" /> Import
+            </Button>
+            <Button onClick={() => router.push("/work-updates/new")}>
+              <Plus className="size-4" /> New Update
+            </Button>
+          </div>
         }
+      />
+
+      <BulkImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Import work updates"
+        description="Upload an Excel/CSV sheet to create work updates in bulk. Download the template for the expected columns."
+        templateUrl={workUpdatesApi.importTemplateUrl()}
+        templateName="work-update-import-template.xlsx"
+        onImport={(file) => workUpdatesApi.bulkImport(file)}
+        onDone={refresh}
       />
 
       {/* Filters */}
@@ -247,12 +277,33 @@ export function WorkUpdatesView() {
                 </SelectContent>
               </Select>
             )}
-            <Input
-              type="date"
-              value={dateFilter}
-              onChange={(e) => setDateFilter(e.target.value)}
-              className="h-8 w-[150px] text-sm"
-            />
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">On</span>
+              <Input
+                type="date"
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value)}
+                className="h-8 w-[140px] text-sm"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">From</span>
+              <Input
+                type="date"
+                value={dateFrom}
+                max={dateTo || undefined}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="h-8 w-[140px] text-sm"
+              />
+              <span className="text-xs text-muted-foreground">to</span>
+              <Input
+                type="date"
+                value={dateTo}
+                min={dateFrom || undefined}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="h-8 w-[140px] text-sm"
+              />
+            </div>
             {activeFilters > 0 && (
               <Button variant="ghost" size="sm" onClick={resetFilters} className="gap-1 text-muted-foreground">
                 <X className="size-3.5" /> Clear ({activeFilters})
@@ -313,7 +364,7 @@ export function WorkUpdatesView() {
                     <TableCell><QueueStatusBadge status={w.queueStatus} /></TableCell>
                     <TableCell><WorkStatusBadge status={w.status} /></TableCell>
                     <TableCell><VerificationStatusBadge status={w.verificationStatus} /></TableCell>
-                    <TableCell><ReviewStatusBadge status={w.reviewStatus} /></TableCell>
+                    <TableCell>{w.isDraft ? <Badge variant="muted">Draft</Badge> : <ReviewStatusBadge status={w.reviewStatus} />}</TableCell>
                   </TableRow>
                 );
               })}
@@ -342,7 +393,7 @@ export function WorkUpdatesView() {
                         <p className="text-[11px] text-muted-foreground">{formatDate(w.date)}</p>
                       </div>
                     </div>
-                    <ReviewStatusBadge status={w.reviewStatus} />
+                    {w.isDraft ? <Badge variant="muted">Draft</Badge> : <ReviewStatusBadge status={w.reviewStatus} />}
                   </div>
                   <p className="line-clamp-1 font-medium">{w.task}</p>
                   <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{w.description}</p>
@@ -405,7 +456,7 @@ export function WorkUpdatesView() {
                         <QueueStatusBadge status={w.queueStatus} />
                         <WorkStatusBadge status={w.status} />
                       </div>
-                      <ReviewStatusBadge status={w.reviewStatus} />
+                      {w.isDraft ? <Badge variant="muted">Draft</Badge> : <ReviewStatusBadge status={w.reviewStatus} />}
                     </button>
                   );
                 })}

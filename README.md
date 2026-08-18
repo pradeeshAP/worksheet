@@ -1,82 +1,109 @@
-# ASCENDING SOFTWARES — Daily Work Management System
+# ASCENDING SOFTWARES — Daily Work Management System (DWMS)
 
-A production-grade **enterprise frontend** for an internal daily work management platform.
-Built entirely on the frontend with realistic mock data — every button, modal, filter,
-search, calendar interaction and review flow works against in-memory state, ready for a
-backend to be wired in later.
+A production-grade internal tool for a software team to run its daily work: employees log
+structured daily work updates, leads assign and review tasks, and admins manage the team,
+calendar, notifications and company settings — all backed by a real API and database.
 
-> Design language inspired by Linear, Vercel, Atlassian/Jira, Microsoft 365 and Notion.
+This is a **full-stack** application. The repository holds two apps side by side:
+
+| Path        | App                | Stack                                              |
+| ----------- | ------------------ | -------------------------------------------------- |
+| `/` (root)  | **Frontend**       | Next.js (App Router) · React · TypeScript · Tailwind CSS v4 |
+| `/server`   | **Backend / API**  | NestJS · Prisma · PostgreSQL                        |
+
+> For the full backend history — architecture, security decisions, real bugs found and fixed,
+> and detailed local setup — see [`BACKEND_SETUP.md`](./BACKEND_SETUP.md).
+
+## What it does
+
+- **Authentication** — JWT access + refresh tokens in httpOnly cookies, argon2id password
+  hashing, CSRF double-submit protection, rate limiting, and an account-activation /
+  password-reset flow with email delivery.
+- **Daily Work Updates** — structured self-reported daily logs (project / module / feature /
+  task, issues, blockers, solutions, achievements, tomorrow's plan), with drafts, comments,
+  remarks, review (approve / needs-changes / reject / mark-reviewed) and verification.
+- **Tasks** — a separate top-down system where the CTO / team leads assign tasks to employees,
+  who update status and submit for review from an off-canvas drawer; leads approve / reject /
+  verify, with notifications on every action. Edit / review rights can be delegated via the
+  `canManageAllTasks` permission.
+- **Archive** — a dedicated history screen for completed / verified work updates and tasks,
+  filterable by employee, month, and date range (admins see everyone; employees see their own).
+- **Bulk import** — upload an Excel/CSV sheet to create tasks or work updates in bulk, with a
+  downloadable template and a per-row success/error summary.
+- **Employees** — full employee directory and profiles, photo upload, role & permission
+  management, work-visibility scoping, teams, invite / resend-invite / reset-password.
+- **Calendar** — events (meetings, deadlines, reminders, etc.) with reminders.
+- **Notifications & activity feed** — real-time-style in-app notifications and an audit-style
+  activity log, plus scheduled jobs for overdue-work flagging and deadline reminders.
+- **Settings** — self-service profile (all fields), a custom colour palette (accent /
+  background / sidebar) with light/dark theming, notification preferences, security /
+  sessions, permission editor, and company info.
 
 ## Tech stack
 
-- **Next.js 16** (App Router) + **React 19** + **TypeScript**
-- **Tailwind CSS v4** design tokens (OKLCH) with full **light / dark** theming
-- **shadcn/ui**-style component library (Radix primitives) — hand-authored
-- **Lucide React** icons · **Motion** (Framer Motion) animations
-- **FullCalendar** (month / week / day / agenda / list views, drag-drop, resize)
-- **React Hook Form** + **Zod** validation
-- **Recharts** analytics · **Sonner** toasts · **cmdk** command palette
+**Frontend:** Next.js (App Router) · React · TypeScript · Tailwind CSS v4 (OKLCH tokens,
+light/dark) · shadcn/ui-style components (Radix) · React Hook Form + Zod · Lucide icons ·
+Motion · FullCalendar · Sonner.
 
-## Getting started
+**Backend:** NestJS · Prisma ORM · PostgreSQL · Zod validation · argon2 · JWT · Multer
+(uploads) · `xlsx` (bulk import) · Resend (email) · Jest (~105 unit tests) · Docker +
+GitHub Actions CI.
+
+## Getting started (local development)
+
+Prerequisites: Node.js, npm, and a running PostgreSQL instance.
 
 ```bash
+# 1. Backend — from the repo root
+cd server
 npm install
-npm run dev      # http://localhost:3000
+npx prisma db push          # sync the schema to your local database
+npm run prisma:seed         # seed employees, teams, etc.
+npm run start:dev           # NestJS API on http://localhost:4000
+
+# 2. Frontend — in a second terminal, from the repo root
+cd ..
+npm install
+npm run dev                 # Next.js app on http://localhost:3000
 ```
 
-### Demo sign-in
+Environment:
 
-On the login screen use the one-click **Super Admin** / **Employee** buttons, or sign in
-with any seeded email (e.g. `aarav.menon@ascending.io`) and the demo password:
+- `server/.env` — `DATABASE_URL`, JWT secrets, and `MAIL_PROVIDER` (`console` for local dev,
+  `resend` for real email; see below). Not committed.
+- `.env.local` (root) — `NEXT_PUBLIC_API_BASE_URL` (defaults to `http://localhost:4000`).
 
-```
-ascending123
-```
+> **Schema changes:** use `npx prisma db push` (not `prisma migrate dev`) for local schema
+> edits in this project. See [`BACKEND_SETUP.md`](./BACKEND_SETUP.md) for why.
 
-- **Super Admin** (Aarav Menon) — full control: manage employees, review updates, edit permissions.
-- **Employee** (Rohan Gupta) — scoped access driven by per-user permissions.
+### Email delivery
 
-## Feature map
+Activation and password-reset emails are sent through [Resend](https://resend.com). Local dev
+defaults to `MAIL_PROVIDER=console`, which **logs** the email (and its link) to the server
+console instead of sending it — so no real mail is delivered until you switch it on. To send
+real email: create a Resend account, verify your sending domain via DNS, then set
+`MAIL_PROVIDER=resend` and `RESEND_API_KEY=…` in `server/.env`.
 
-| Area | Highlights |
-| --- | --- |
-| **Auth** | Login, Signup, Forgot / Reset password, password strength, Google & Microsoft SSO (UI), remember-me |
-| **Shell** | Sidebar, breadcrumb, global ⌘K search, live digital clock, notifications, theme toggle, profile menu |
-| **Dashboard** | 6 KPI cards, productivity charts (daily/weekly/monthly), attendance, recent activity/comments/updates, mini-calendar, quick employee search, clock widget |
-| **Daily Work Updates** | Full submission form (draft/submit/preview), table / card / timeline views, rich filters, detail drawer, threaded review comments, approve / reject / needs-changes / reviewed |
-| **Calendar** | FullCalendar with 5 views, 8 colour-coded categories, drag & drop, resize, quick-add, event details + edit dialog, category filters, upcoming list, mini calendar |
-| **Employees** | Table & card directory, search + filters, pagination, create/edit modal with permissions editor, deactivate / delete / reset password, full profile page (Profile, Work History, Timeline, Comments, Calendar, Permissions) |
-| **Notifications** | Notification centre with type filters, unread badges, mark-read, delete |
-| **Settings** | Profile, Appearance (theme), Notification prefs, Security (change password, sessions & devices, delete account), Permissions, Company info |
-| **Roles & Permissions** | `SUPER_ADMIN` vs `EMPLOYEE` with 8 granular capabilities gating UI and routes |
+## Testing & checks
 
-## Architecture
+```bash
+# Backend
+cd server && npx tsc --noEmit && npx jest
 
-```
-src/
-├── app/                      # App Router routes
-│   ├── (auth)/               # login, signup, forgot / reset password
-│   └── (app)/                # authenticated shell: dashboard, work-updates, calendar, employees, notifications, settings
-├── components/
-│   ├── ui/                   # design-system primitives (button, card, dialog, table…)
-│   ├── shared/               # cross-feature building blocks (charts, badges, avatar, pagination…)
-│   └── shell/                # sidebar, topbar, digital clock, global search, notification bell
-├── features/                 # feature modules (dashboard, work-updates, calendar, employees, notifications, settings, auth)
-├── contexts/                 # AuthProvider + AppProvider (in-memory state + CRUD)
-├── hooks/                    # useClock, useMediaQuery, usePermissions
-├── services/                 # mockApi — async boundary to swap for a real backend
-├── data/                     # seeded mock JSON (employees, projects, work updates, events, notifications)
-├── constants/                # nav, departments, categories, permission metadata
-├── types/                    # domain types
-└── lib/                      # utils + analytics helpers
+# Frontend
+cd .. && npx tsc --noEmit
 ```
 
-State lives in two React contexts (`AuthProvider`, `AppProvider`); all mutations are pure
-in-memory updates. `src/services/mock-api.ts` documents the intended network boundary so
-data fetching can be moved to a real API without touching the UI.
+## Project structure
 
-## Notes
-
-- Theme preference is persisted (`next-themes`); session persists to `localStorage`.
-- Fully responsive — desktop, laptop, tablet and mobile.
-- No backend: this repo is the frontend only, as specified.
+```
+/                 Next.js frontend (App Router)
+  src/app/        routes (auth + app shell)
+  src/features/   feature UIs (work-updates, tasks, employees, archive, settings, …)
+  src/components/ shared UI + shadcn-style primitives
+  src/contexts/   auth + app data providers
+  src/services/   API client
+/server           NestJS backend
+  src/            feature modules (auth, employees, work-updates, tasks, calendar, …)
+  prisma/         schema, seed, import scripts
+```

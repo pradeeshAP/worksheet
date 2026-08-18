@@ -350,6 +350,10 @@ model CompanySettings {
   foundedYear  Int?
   taxId        String?
   logoUrl      String?
+  companySize  String?
+  workingHours String?
+  linkedin     String?
+  twitter      String?
 
   updatedAt DateTime @updatedAt
 }
@@ -383,6 +387,7 @@ model Task {
   verificationStatus VerificationStatus @default(not_submitted)
   verifiedById       String?
   verifiedAt         DateTime?
+  reviewStatus       ReviewStatus       @default(pending)
 
   remarks  String @db.Text @default("")
   blockers String @db.Text @default("")

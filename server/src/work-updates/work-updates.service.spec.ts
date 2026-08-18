@@ -24,6 +24,7 @@ function actor(overrides: Partial<AuthenticatedUser> = {}): AuthenticatedUser {
       canComment: true,
       canManageEmployees: false,
       canReviewWork: false,
+      canManageAllTasks: false,
       canExportReports: false,
     },
     workVisibility: { scope: "self", employeeIds: [] },
@@ -131,6 +132,7 @@ describe("WorkUpdatesService", () => {
           canComment: true,
           canManageEmployees: false,
           canReviewWork: false,
+          canManageAllTasks: false,
           canExportReports: false,
         },
       });
@@ -209,6 +211,7 @@ describe("WorkUpdatesService", () => {
           canComment: true,
           canManageEmployees: false,
           canReviewWork: false,
+          canManageAllTasks: false,
           canExportReports: false,
         },
       });
@@ -347,6 +350,7 @@ describe("WorkUpdatesService", () => {
           canComment: true,
           canManageEmployees: false,
           canReviewWork: true,
+          canManageAllTasks: false,
           canExportReports: false,
         },
       });
@@ -398,6 +402,7 @@ describe("WorkUpdatesService", () => {
           canComment: false,
           canManageEmployees: false,
           canReviewWork: false,
+          canManageAllTasks: false,
           canExportReports: false,
         },
       });

@@ -74,7 +74,18 @@ export const employeesApi = {
   update: (id: string, patch: Record<string, unknown>) => apiClient.patch<Employee>(`/employees/${id}`, patch),
   remove: (id: string) => apiClient.delete<void>(`/employees/${id}`),
   resendInvite: (id: string) => apiClient.post<{ ok: boolean }>(`/employees/${id}/resend-invite`),
+  uploadAvatar: (id: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiClient.postForm<Employee>(`/employees/${id}/avatar`, form);
+  },
 };
+
+export interface BulkImportResult {
+  created: number;
+  skipped: number;
+  errors: { row: number; reason: string }[];
+}
 
 /* ---------------------------------- Teams ---------------------------------- */
 
@@ -108,6 +119,12 @@ export const workUpdatesApi = {
   },
   removeAttachment: (workId: string, attachmentId: string) => apiClient.delete<void>(`/work-updates/${workId}/attachments/${attachmentId}`),
   attachmentDownloadUrl: (workId: string, attachmentId: string) => `/work-updates/${workId}/attachments/${attachmentId}`,
+  bulkImport: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiClient.postForm<BulkImportResult>("/work-updates/bulk-import", form);
+  },
+  importTemplateUrl: () => "/work-updates/import-template",
 };
 
 /* ---------------------------------- Events ---------------------------------- */
@@ -160,6 +177,13 @@ export const tasksApi = {
   update: (id: string, patch: Record<string, unknown>) => apiClient.patch<Task>(`/tasks/${id}`, patch),
   remove: (id: string) => apiClient.delete<void>(`/tasks/${id}`),
   verify: (id: string) => apiClient.post<Task>(`/tasks/${id}/verify`),
+  review: (id: string, status: ReviewStatus) => apiClient.post<Task>(`/tasks/${id}/review`, { status }),
   addComment: (taskId: string, body: string, parentId?: string | null) =>
     apiClient.post<WorkComment>(`/tasks/${taskId}/comments`, { body, parentId }),
+  bulkImport: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiClient.postForm<BulkImportResult>("/tasks/bulk-import", form);
+  },
+  importTemplateUrl: () => "/tasks/import-template",
 };

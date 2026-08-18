@@ -22,6 +22,7 @@ function actor(overrides: Partial<AuthenticatedUser> = {}): AuthenticatedUser {
       canComment: true,
       canManageEmployees: false,
       canReviewWork: false,
+      canManageAllTasks: false,
       canExportReports: false,
     },
     workVisibility: { scope: "self", employeeIds: [] },

@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
-import { LifeBuoy, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { NAV_ITEMS } from "@/constants/nav";
 import { COMPANY } from "@/constants";
 import { Logo } from "@/components/shared/logo";
@@ -90,16 +90,6 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
 
       <div className="border-t border-sidebar-border p-3">
-        <div className="mb-2 rounded-lg bg-sidebar-accent/60 p-3">
-          <div className="flex items-center gap-2 text-xs font-medium">
-            <LifeBuoy className="size-4 text-primary" />
-            Need help?
-          </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            Reach the {COMPANY.shortName} IT desk at ext. 4040.
-          </p>
-        </div>
-
         <div className="flex items-center gap-2.5 rounded-lg p-2">
           <UserAvatar employee={user} className="size-9" />
           <div className="min-w-0 flex-1">

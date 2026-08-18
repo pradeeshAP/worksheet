@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -19,6 +20,7 @@ import type { Response } from "express";
 import { WorkUpdatesService } from "./work-updates.service";
 import { AttachmentsService } from "./attachments.service";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
+import { buildTemplate } from "../common/xlsx.util";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import {
   addCommentSchema,
@@ -46,6 +48,44 @@ export class WorkUpdatesController {
   @Get()
   findAll(@CurrentUser() user: AuthenticatedUser, @Query("employeeId") employeeId?: string) {
     return this.workUpdates.findAllVisibleTo(user, employeeId);
+  }
+
+  // Static routes before the `:id` param route so they aren't captured by it.
+  @Get("import-template")
+  importTemplate(@Res() res: Response) {
+    const buffer = buildTemplate(
+      ["Employee", "Date", "Project", "Module", "Section", "Feature", "Task", "Description", "Start Date", "Due Date", "End Date", "Status", "Queue Status", "Issues", "Blockers", "Solutions", "Achievements", "Tomorrow Plan"],
+      {
+        Employee: "employee@ascendingsoftware.in",
+        Date: "2026-08-18",
+        Project: "YDOT",
+        Module: "Auth",
+        Section: "Frontend",
+        Feature: "LOGIN-01",
+        Task: "Wire the login form to the API",
+        Description: "Hooked up validation and error states.",
+        "Start Date": "2026-08-18",
+        "Due Date": "2026-08-19",
+        "End Date": "",
+        Status: "in_progress",
+        "Queue Status": "in_progress",
+        Issues: "",
+        Blockers: "",
+        Solutions: "",
+        Achievements: "",
+        "Tomorrow Plan": "Add remember-me.",
+      }
+    );
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", 'attachment; filename="work-update-import-template.xlsx"');
+    res.send(buffer);
+  }
+
+  @Post("bulk-import")
+  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } }))
+  bulkImport(@UploadedFile() file: Express.Multer.File, @CurrentUser() user: AuthenticatedUser) {
+    if (!file) throw new BadRequestException("No file uploaded.");
+    return this.workUpdates.bulkImport(file.buffer, user);
   }
 
   @Get(":id")

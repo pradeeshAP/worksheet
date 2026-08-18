@@ -25,7 +25,7 @@ import {
 import { useApp } from "@/contexts/app-context";
 import { useAuth } from "@/contexts/auth-context";
 import { EVENT_CATEGORY_META } from "@/constants";
-import { cn } from "@/lib/utils";
+import { cn, todayISO } from "@/lib/utils";
 import type { CalendarEvent, EventCategory } from "@/types";
 
 function splitISO(iso: string) {
@@ -178,7 +178,7 @@ export function EventDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Starts</Label>
-              <Input type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} />
+              <Input type="date" min={todayISO()} value={form.startDate} onChange={(e) => set("startDate", e.target.value)} />
             </div>
             {!form.allDay && (
               <div className="space-y-1.5">
@@ -188,7 +188,7 @@ export function EventDialog({
             )}
             <div className="space-y-1.5">
               <Label>Ends</Label>
-              <Input type="date" value={form.endDate} onChange={(e) => set("endDate", e.target.value)} />
+              <Input type="date" min={form.startDate || todayISO()} value={form.endDate} onChange={(e) => set("endDate", e.target.value)} />
             </div>
             {!form.allDay && (
               <div className="space-y-1.5">

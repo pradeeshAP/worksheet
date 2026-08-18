@@ -9,6 +9,7 @@ const basePermissions: Permissions = {
   canComment: true,
   canManageEmployees: false,
   canReviewWork: false,
+  canManageAllTasks: false,
   canExportReports: false,
 };
 

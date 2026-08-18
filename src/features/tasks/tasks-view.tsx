@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
-import { Plus, Search, CheckSquare } from "lucide-react";
+import { Plus, Search, CheckSquare, Upload } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,8 @@ import { QueueStatusBadge, VerificationStatusBadge, WorkStatusBadge } from "@/co
 import { Badge } from "@/components/ui/badge";
 import { TaskDrawer } from "./task-drawer";
 import { TaskFormDialog } from "./task-form-dialog";
+import { BulkImportDialog } from "@/components/shared/bulk-import-dialog";
+import { tasksApi } from "@/services/api";
 import { useApp } from "@/contexts/app-context";
 import { usePermissions } from "@/hooks/use-permissions";
 import { formatDate } from "@/lib/utils";
@@ -27,7 +29,7 @@ const PRIORITY_VARIANT: Record<Task["priority"], "success" | "warning" | "destru
 };
 
 export function TasksView() {
-  const { tasks, employees, getEmployee } = useApp();
+  const { tasks, employees, getEmployee, refresh } = useApp();
   const { isSuperAdmin, can } = usePermissions();
   const searchParams = useSearchParams();
   const canAssign = isSuperAdmin || can("canReviewWork");
@@ -39,6 +41,7 @@ export function TasksView() {
   const [selected, setSelected] = React.useState<Task | null>(null);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [formOpen, setFormOpen] = React.useState(false);
+  const [importOpen, setImportOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<Task | null>(null);
 
   const openDrawer = React.useCallback((t: Task) => {
@@ -87,17 +90,35 @@ export function TasksView() {
         icon={CheckSquare}
         actions={
           canAssign ? (
-            <Button
-              onClick={() => {
-                setEditing(null);
-                setFormOpen(true);
-              }}
-            >
-              <Plus className="size-4" /> Assign Task
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                <Upload className="size-4" /> Import
+              </Button>
+              <Button
+                onClick={() => {
+                  setEditing(null);
+                  setFormOpen(true);
+                }}
+              >
+                <Plus className="size-4" /> Assign Task
+              </Button>
+            </div>
           ) : undefined
         }
       />
+
+      {canAssign && (
+        <BulkImportDialog
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          title="Import tasks"
+          description="Upload an Excel/CSV sheet to assign tasks in bulk. Download the template for the expected columns."
+          templateUrl={tasksApi.importTemplateUrl()}
+          templateName="task-import-template.xlsx"
+          onImport={(file) => tasksApi.bulkImport(file)}
+          onDone={refresh}
+        />
+      )}
 
       <Card>
         <CardContent className="flex flex-wrap items-center gap-3 pt-6">

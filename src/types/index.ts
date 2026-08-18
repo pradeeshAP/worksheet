@@ -15,6 +15,8 @@ export interface Permissions {
   canManageEmployees: boolean;
   canReviewWork: boolean;
   canExportReports: boolean;
+  /** Grants edit/verify/review rights over ALL tasks, not just ones this person assigned. */
+  canManageAllTasks: boolean;
 }
 
 /**
@@ -136,6 +138,7 @@ export interface Task {
   status: WorkStatus;
   queueStatus: QueueStatus;
   priority: TaskPriority;
+  reviewStatus: ReviewStatus;
   verificationStatus: VerificationStatus;
   verifiedById: string | null;
   verifiedAt: string | null;
@@ -322,5 +325,9 @@ export interface CompanySettings {
   foundedYear: number | null;
   taxId: string | null;
   logoUrl: string | null;
+  companySize: string | null;
+  workingHours: string | null;
+  linkedin: string | null;
+  twitter: string | null;
   updatedAt: string;
 }

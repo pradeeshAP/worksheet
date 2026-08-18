@@ -156,15 +156,15 @@ export function TaskFormDialog({
           <div className="grid grid-cols-3 gap-3">
             <div className="space-y-1.5">
               <Label>Start Date</Label>
-              <Input type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} aria-invalid={!!errors.startDate} />
+              <Input type="date" min={todayISO()} value={form.startDate} onChange={(e) => set("startDate", e.target.value)} aria-invalid={!!errors.startDate} />
             </div>
             <div className="space-y-1.5">
               <Label>Due Date</Label>
-              <Input type="date" value={form.dueDate} onChange={(e) => set("dueDate", e.target.value)} aria-invalid={!!errors.dueDate} />
+              <Input type="date" min={form.startDate || todayISO()} value={form.dueDate} onChange={(e) => set("dueDate", e.target.value)} aria-invalid={!!errors.dueDate} />
             </div>
             <div className="space-y-1.5">
               <Label>End Date</Label>
-              <Input type="date" value={form.endDate ?? ""} onChange={(e) => set("endDate", e.target.value || null)} />
+              <Input type="date" min={form.startDate || todayISO()} value={form.endDate ?? ""} onChange={(e) => set("endDate", e.target.value || null)} />
             </div>
           </div>
 

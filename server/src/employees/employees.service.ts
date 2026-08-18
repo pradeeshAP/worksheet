@@ -1,16 +1,28 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ActivationService } from "../activation/activation.service";
 import { AuthService } from "../auth/auth.service";
 import { VisibilityContextService } from "../common/visibility-context.service";
 import { ActivitiesService } from "../activities/activities.service";
+import { StorageService } from "../storage/storage.service";
 import { can } from "../common/permissions";
 import type { AuthenticatedUser } from "../auth/auth.types";
 import type { CreateEmployeeDto } from "./dto/create-employee.dto";
 import type { UpdateEmployeeDto } from "./dto/update-employee.dto";
 
 const PRISMA_UNIQUE_CONSTRAINT = "P2002";
+
+/** URL prefix stored in `employee.avatar`; kept relative so it survives a host/domain change. */
+export const AVATAR_URL_PREFIX = "/employees/avatars/";
+const AVATAR_MIME_EXT: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
+export const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
 /**
  * Fields an employee may change on their own record without
@@ -50,7 +62,8 @@ export class EmployeesService {
     private readonly activation: ActivationService,
     private readonly auth: AuthService,
     private readonly visibility: VisibilityContextService,
-    private readonly activities: ActivitiesService
+    private readonly activities: ActivitiesService,
+    private readonly storage: StorageService
   ) {}
 
   async findAllVisibleTo(actor: AuthenticatedUser) {
@@ -212,5 +225,43 @@ export class EmployeesService {
   async resendInvite(id: string, actor: AuthenticatedUser) {
     await this.findOneVisibleTo(id, actor); // 404s if it doesn't exist / isn't visible
     await this.activation.resendInvite(id, actor.id); // 400s if not still 'invited'
+  }
+
+  /** A person may set their own photo; an admin (canManageEmployees) may set anyone's. */
+  async setAvatar(id: string, file: Express.Multer.File, actor: AuthenticatedUser) {
+    if (id !== actor.id && !can(actor, "canManageEmployees") && actor.role !== "SUPER_ADMIN") {
+      throw new ForbiddenException("You can only change your own photo.");
+    }
+    const existing = await this.prisma.employee.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException("Employee not found.");
+
+    const ext = AVATAR_MIME_EXT[file.mimetype];
+    if (!ext) throw new BadRequestException("Photo must be a PNG, JPEG, WebP or GIF image.");
+
+    // Server-generated key, never derived from the uploaded filename.
+    const key = `avatar_${randomUUID()}.${ext}`;
+    await this.storage.save(key, file.buffer);
+
+    // Best-effort cleanup of the previous file so disk doesn't leak on re-upload.
+    const prevKey = existing.avatar?.startsWith(AVATAR_URL_PREFIX)
+      ? existing.avatar.slice(AVATAR_URL_PREFIX.length)
+      : null;
+
+    const employee = await this.prisma.employee.update({
+      where: { id },
+      data: { avatar: `${AVATAR_URL_PREFIX}${key}` },
+    });
+    if (prevKey && prevKey !== key) await this.storage.remove(prevKey);
+    return employee;
+  }
+
+  /** Public read — avatar keys are unguessable UUIDs and photos are low-sensitivity. */
+  async readAvatar(key: string) {
+    const ext = key.split(".").pop() ?? "";
+    const mimetype = Object.entries(AVATAR_MIME_EXT).find(([, e]) => e === ext)?.[0] ?? "application/octet-stream";
+    const buffer = await this.storage.read(key).catch(() => {
+      throw new NotFoundException("Avatar not found.");
+    });
+    return { buffer, mimetype };
   }
 }

@@ -4,7 +4,19 @@ import { NotificationsService } from "../notifications/notifications.service";
 import { ActivitiesService } from "../activities/activities.service";
 import { can } from "../common/permissions";
 import { ASSIGNEE_EDITABLE_TASK_FIELDS } from "./dto/task.schemas";
+import { parseWorkbook, pick, cellString, parseCellDate, coerceEnum } from "../common/xlsx.util";
 import type { AuthenticatedUser } from "../auth/auth.types";
+import type { ReviewStatus, WorkStatus, QueueStatus } from "../common/domain-types";
+
+export interface BulkImportResult {
+  created: number;
+  skipped: number;
+  errors: { row: number; reason: string }[];
+}
+
+const WORK_STATUSES: WorkStatus[] = ["not_started", "in_progress", "blocked", "completed"];
+const QUEUE_STATUSES: QueueStatus[] = ["backlog", "todo", "in_progress", "in_review", "done", "on_hold"];
+const TASK_PRIORITIES = ["low", "medium", "high"] as const;
 import type { AddTaskCommentDto, CreateTaskDto, UpdateTaskDto } from "./dto/task.schemas";
 
 /** "CTO and leads" in practice: SUPER_ADMIN, or anyone granted canReviewWork — matches the real
@@ -12,6 +24,20 @@ import type { AddTaskCommentDto, CreateTaskDto, UpdateTaskDto } from "./dto/task
 function canAssignTasks(actor: AuthenticatedUser): boolean {
   return actor.role === "SUPER_ADMIN" || can(actor, "canReviewWork");
 }
+
+/** Who may edit / verify / review a given task: the SUPER_ADMIN, the person who assigned it, or
+ * anyone granted the delegated `canManageAllTasks` access flag. */
+function canManageTask(actor: AuthenticatedUser, task: { assignedById: string }): boolean {
+  return actor.role === "SUPER_ADMIN" || task.assignedById === actor.id || can(actor, "canManageAllTasks");
+}
+
+const REVIEW_ACTIVITY_LABEL: Record<ReviewStatus, string> = {
+  pending: "reset the review on",
+  approved: "approved",
+  needs_changes: "requested changes on",
+  rejected: "rejected",
+  reviewed: "marked reviewed",
+};
 
 /** Minimal identity fields, safe to expose regardless of the viewer's org-visibility
  * scope — a task's assignee/assigner/verifier must always be nameable by its participants,
@@ -96,7 +122,7 @@ export class TasksService {
 
   async update(id: string, dto: UpdateTaskDto, actor: AuthenticatedUser) {
     const existing = await this.assertVisible(id, actor);
-    const isManager = actor.role === "SUPER_ADMIN" || existing.assignedById === actor.id;
+    const isManager = canManageTask(actor, existing);
     const isAssignee = existing.assigneeId === actor.id;
 
     if (!isManager && !isAssignee) {
@@ -107,9 +133,15 @@ export class TasksService {
       if (disallowed.length > 0) {
         throw new ForbiddenException(`You can only update: ${[...ASSIGNEE_EDITABLE_TASK_FIELDS].join(", ")}`);
       }
+      // An assignee may submit for review ("pending") but never mark their own task verified.
+      if (dto.verificationStatus !== undefined && dto.verificationStatus !== "pending") {
+        throw new ForbiddenException("You can only submit a task for review; a lead verifies it.");
+      }
     }
 
     const statusChangedByAssignee = isAssignee && !isManager && dto.status !== undefined && dto.status !== existing.status;
+    const submittedForReview =
+      isAssignee && !isManager && dto.verificationStatus === "pending" && existing.verificationStatus !== "pending";
 
     const task = await this.prisma.task.update({
       where: { id },
@@ -120,7 +152,16 @@ export class TasksService {
       include: TASK_INCLUDE,
     });
 
-    if (statusChangedByAssignee) {
+    if (submittedForReview) {
+      await this.notifications.notify({
+        type: "review_request",
+        title: "A task was submitted for review",
+        body: `${actor.name} submitted "${task.featureName}" for your review.`,
+        actorId: actor.id,
+        recipientId: task.assignedById,
+        href: `/tasks?id=${task.id}`,
+      });
+    } else if (statusChangedByAssignee) {
       await this.notifications.notify({
         type: "task_assigned",
         title: "Task status updated",
@@ -134,9 +175,106 @@ export class TasksService {
     return task;
   }
 
+  /** Create many tasks from an uploaded spreadsheet. Bad rows are skipped with a reason, never aborting the batch. */
+  async bulkImport(buffer: Buffer, actor: AuthenticatedUser): Promise<BulkImportResult> {
+    if (!canAssignTasks(actor)) {
+      throw new ForbiddenException("Only the CTO or a team lead can import tasks.");
+    }
+    const rows = parseWorkbook(buffer);
+    const employees = await this.prisma.employee.findMany({ select: { id: true, name: true, email: true, employeeId: true } });
+    const byKey = new Map<string, string>();
+    for (const e of employees) {
+      byKey.set(e.email.toLowerCase(), e.id);
+      byKey.set(e.employeeId.toLowerCase(), e.id);
+      byKey.set(e.name.toLowerCase(), e.id);
+    }
+
+    const result: BulkImportResult = { created: 0, skipped: 0, errors: [] };
+    let rowNum = 1; // header is row 1; first data row is 2
+    for (const row of rows) {
+      rowNum++;
+      const fail = (reason: string) => {
+        result.skipped++;
+        result.errors.push({ row: rowNum, reason });
+      };
+
+      const assigneeKey = cellString(pick(row, "assignee", "assigneeemail", "employee", "email", "assignedto")).toLowerCase();
+      const assigneeId = byKey.get(assigneeKey);
+      if (!assigneeKey) {
+        fail("missing assignee");
+        continue;
+      }
+      if (!assigneeId) {
+        fail(`unknown assignee: ${assigneeKey}`);
+        continue;
+      }
+
+      const featureName = cellString(pick(row, "featurename", "feature", "title", "task"));
+      if (!featureName) {
+        fail("missing feature name");
+        continue;
+      }
+      const startDate = parseCellDate(pick(row, "startdate", "start")) ?? new Date();
+      const dueDate = parseCellDate(pick(row, "duedate", "due", "deadline"));
+      if (!dueDate) {
+        fail("missing or invalid due date");
+        continue;
+      }
+      const endDate = parseCellDate(pick(row, "enddate", "end", "completedon"));
+
+      try {
+        await this.prisma.task.create({
+          data: {
+            assignedById: actor.id,
+            assigneeId,
+            project: cellString(pick(row, "project")) || "General",
+            section: cellString(pick(row, "section")) || "—",
+            module: cellString(pick(row, "module")) || "—",
+            feature: cellString(pick(row, "feature", "featurecode")) || featureName,
+            featureName,
+            startDate,
+            dueDate,
+            endDate,
+            status: coerceEnum(pick(row, "status"), WORK_STATUSES, "not_started"),
+            queueStatus: coerceEnum(pick(row, "queuestatus", "queue"), QUEUE_STATUSES, "backlog"),
+            priority: coerceEnum(pick(row, "priority"), TASK_PRIORITIES, "medium"),
+            remarks: cellString(pick(row, "remarks", "notes")),
+            blockers: cellString(pick(row, "blockers")),
+          },
+        });
+        result.created++;
+      } catch (err) {
+        fail(err instanceof Error ? err.message : "could not create task");
+      }
+    }
+    if (result.created > 0) {
+      await this.activities.log(actor.id, `bulk-imported ${result.created} tasks`, "from a spreadsheet", "work");
+    }
+    return result;
+  }
+
+  async setReviewStatus(id: string, status: ReviewStatus, actor: AuthenticatedUser) {
+    const existing = await this.assertVisible(id, actor);
+    if (!canManageTask(actor, existing) || (!can(actor, "canReviewWork") && actor.role !== "SUPER_ADMIN")) {
+      throw new ForbiddenException("You can't review this task.");
+    }
+
+    const task = await this.prisma.task.update({ where: { id }, data: { reviewStatus: status }, include: TASK_INCLUDE });
+    await this.notifications.notify({
+      type: "review_request",
+      title: `Your task was ${status.replace("_", " ")}`,
+      body: `${actor.name} ${REVIEW_ACTIVITY_LABEL[status]} "${task.featureName}".`,
+      actorId: actor.id,
+      recipientId: task.assigneeId,
+      href: `/tasks?id=${task.id}`,
+    });
+    await this.activities.log(actor.id, REVIEW_ACTIVITY_LABEL[status] ?? "reviewed", "a task", "review");
+    return task;
+  }
+
   async remove(id: string, actor: AuthenticatedUser) {
     const existing = await this.assertVisible(id, actor);
-    if (actor.role !== "SUPER_ADMIN" && existing.assignedById !== actor.id) {
+    if (!canManageTask(actor, existing)) {
       throw new ForbiddenException("Only the person who assigned this task can delete it.");
     }
     await this.prisma.task.delete({ where: { id } });
@@ -174,7 +312,7 @@ export class TasksService {
 
   async verify(id: string, actor: AuthenticatedUser) {
     const existing = await this.assertVisible(id, actor);
-    if (!canAssignTasks(actor)) {
+    if (!canManageTask(actor, existing) || (!can(actor, "canReviewWork") && actor.role !== "SUPER_ADMIN")) {
       throw new ForbiddenException("Only the CTO or a team lead can verify tasks.");
     }
     const task = await this.prisma.task.update({

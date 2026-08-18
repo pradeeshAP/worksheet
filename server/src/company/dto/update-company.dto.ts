@@ -18,6 +18,10 @@ export const updateCompanySchema = z.object({
   foundedYear: z.number().int().nullable().optional(),
   taxId: z.string().nullable().optional(),
   logoUrl: z.string().nullable().optional(),
+  companySize: z.string().nullable().optional(),
+  workingHours: z.string().nullable().optional(),
+  linkedin: z.string().nullable().optional(),
+  twitter: z.string().nullable().optional(),
 });
 
 export type UpdateCompanyDto = z.infer<typeof updateCompanySchema>;

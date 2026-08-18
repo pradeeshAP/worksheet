@@ -4,9 +4,19 @@ import { VisibilityContextService } from "../common/visibility-context.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { ActivitiesService } from "../activities/activities.service";
 import { can } from "../common/permissions";
+import { parseWorkbook, pick, cellString, parseCellDate, coerceEnum } from "../common/xlsx.util";
 import type { AuthenticatedUser } from "../auth/auth.types";
 import type { CreateWorkUpdateDto, UpdateWorkUpdateDto, AddCommentDto, AddRemarkDto } from "./dto/work-update.schemas";
-import type { ReviewStatus } from "../common/domain-types";
+import type { ReviewStatus, WorkStatus, QueueStatus } from "../common/domain-types";
+
+export interface BulkImportResult {
+  created: number;
+  skipped: number;
+  errors: { row: number; reason: string }[];
+}
+
+const WORK_STATUSES: WorkStatus[] = ["not_started", "in_progress", "blocked", "completed"];
+const QUEUE_STATUSES: QueueStatus[] = ["backlog", "todo", "in_progress", "in_review", "done", "on_hold"];
 
 const INCLUDE = {
   remarks: { orderBy: { createdAt: "asc" as const } },
@@ -105,6 +115,105 @@ export class WorkUpdatesService {
     }
 
     return work;
+  }
+
+  /** Create many work updates from an uploaded spreadsheet. Bad rows are skipped with a reason. */
+  async bulkImport(buffer: Buffer, actor: AuthenticatedUser): Promise<BulkImportResult> {
+    const isPrivileged = actor.role === "SUPER_ADMIN" || can(actor, "canReviewWork");
+    if (!isPrivileged && !can(actor, "canEditOwnWork")) {
+      throw new ForbiddenException("Missing required permission to import work updates.");
+    }
+
+    const rows = parseWorkbook(buffer);
+    const employees = await this.prisma.employee.findMany({
+      select: { id: true, name: true, email: true, employeeId: true, teamId: true },
+    });
+    const byKey = new Map<string, (typeof employees)[number]>();
+    for (const e of employees) {
+      byKey.set(e.email.toLowerCase(), e);
+      byKey.set(e.employeeId.toLowerCase(), e);
+      byKey.set(e.name.toLowerCase(), e);
+    }
+    const firstTeam = await this.prisma.team.findFirst({ select: { id: true } });
+
+    const result: BulkImportResult = { created: 0, skipped: 0, errors: [] };
+    let rowNum = 1;
+    for (const row of rows) {
+      rowNum++;
+      const fail = (reason: string) => {
+        result.skipped++;
+        result.errors.push({ row: rowNum, reason });
+      };
+
+      // Non-privileged callers may only import their own updates, regardless of the sheet.
+      const empKey = cellString(pick(row, "employee", "employeeemail", "email", "name")).toLowerCase();
+      const emp = empKey ? byKey.get(empKey) : employees.find((e) => e.id === actor.id);
+      if (empKey && !emp) {
+        fail(`unknown employee: ${empKey}`);
+        continue;
+      }
+      const target = emp ?? employees.find((e) => e.id === actor.id);
+      if (!target) {
+        fail("could not resolve employee");
+        continue;
+      }
+      if (target.id !== actor.id && !isPrivileged) {
+        fail("not allowed to import updates for another employee");
+        continue;
+      }
+
+      const task = cellString(pick(row, "task", "title", "featurename", "feature"));
+      if (!task) {
+        fail("missing task");
+        continue;
+      }
+      const date = parseCellDate(pick(row, "date", "logdate", "workdate")) ?? new Date();
+      const startDate = parseCellDate(pick(row, "startdate", "start")) ?? date;
+      const dueDate = parseCellDate(pick(row, "duedate", "due", "deadline")) ?? date;
+      const endDate = parseCellDate(pick(row, "enddate", "end", "completedon"));
+      const teamId = target.teamId ?? firstTeam?.id;
+      if (!teamId) {
+        fail("no team available for this employee");
+        continue;
+      }
+
+      try {
+        await this.prisma.workUpdate.create({
+          data: {
+            employeeId: target.id,
+            date,
+            project: cellString(pick(row, "project")) || "General",
+            teamId,
+            section: cellString(pick(row, "section")) || "—",
+            module: cellString(pick(row, "module")) || "—",
+            feature: cellString(pick(row, "feature", "featurecode")) || task,
+            task,
+            description: cellString(pick(row, "description", "details")),
+            startDate,
+            dueDate,
+            endDate,
+            status: coerceEnum(pick(row, "status"), WORK_STATUSES, "not_started"),
+            queueStatus: coerceEnum(pick(row, "queuestatus", "queue"), QUEUE_STATUSES, "backlog"),
+            issues: cellString(pick(row, "issues")),
+            blockers: cellString(pick(row, "blockers")),
+            solutions: cellString(pick(row, "solutions")),
+            achievements: cellString(pick(row, "achievements")),
+            tomorrowPlan: cellString(pick(row, "tomorrowplan", "plan", "nextplan")),
+            isDraft: false,
+            reviewStatus: "pending",
+            verificationStatus: "pending",
+            submittedAt: new Date(),
+          },
+        });
+        result.created++;
+      } catch (err) {
+        fail(err instanceof Error ? err.message : "could not create work update");
+      }
+    }
+    if (result.created > 0) {
+      await this.activities.log(actor.id, `bulk-imported ${result.created} work updates`, "from a spreadsheet", "work");
+    }
+    return result;
   }
 
   async update(id: string, dto: UpdateWorkUpdateDto, actor: AuthenticatedUser) {

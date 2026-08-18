@@ -53,6 +53,7 @@ export const PERMISSION_META: {
   { key: "canComment", label: "Comment", description: "Comment and reply on work update threads." },
   { key: "canManageEmployees", label: "Manage Employees", description: "Create, edit and deactivate employee records." },
   { key: "canReviewWork", label: "Review Work", description: "Approve, reject or request changes on updates." },
+  { key: "canManageAllTasks", label: "Manage All Tasks", description: "Edit, verify and review any task, not just ones they assigned." },
   { key: "canExportReports", label: "Export Reports", description: "Download reports and analytics as files." },
 ];
 
@@ -64,6 +65,7 @@ export const EMPLOYEE_DEFAULT_PERMISSIONS: Permissions = {
   canComment: true,
   canManageEmployees: false,
   canReviewWork: false,
+  canManageAllTasks: false,
   canExportReports: false,
 };
 
@@ -75,6 +77,7 @@ export const SUPER_ADMIN_PERMISSIONS: Permissions = {
   canComment: true,
   canManageEmployees: true,
   canReviewWork: true,
+  canManageAllTasks: true,
   canExportReports: true,
 };
 

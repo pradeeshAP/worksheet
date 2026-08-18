@@ -11,6 +11,9 @@ export const permissionsSchema = z.object({
   canManageEmployees: z.boolean(),
   canReviewWork: z.boolean(),
   canExportReports: z.boolean(),
+  // Newer flag — `.default(false)` so employee rows whose permissions JSON
+  // predates this key still validate (they simply lack the delegated access).
+  canManageAllTasks: z.boolean().default(false),
 });
 
 export const workVisibilitySchema = z.object({

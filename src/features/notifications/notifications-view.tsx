@@ -70,7 +70,7 @@ export function NotificationsView() {
     .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="space-y-6">
       <PageHeader
         title="Notifications"
         description={unread > 0 ? `You have ${unread} unread notifications.` : "You're all caught up."}

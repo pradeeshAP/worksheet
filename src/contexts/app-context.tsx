@@ -60,6 +60,7 @@ interface AppState {
   updateTask: (id: string, patch: Record<string, unknown>) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
   verifyTask: (id: string) => Promise<void>;
+  reviewTask: (id: string, status: ReviewStatus) => Promise<void>;
   addTaskComment: (taskId: string, body: string, parentId?: string | null) => Promise<void>;
 }
 
@@ -214,6 +215,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const updated = await tasksApi.verify(id);
     setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
   }, []);
+  const reviewTask = React.useCallback(async (id: string, status: ReviewStatus) => {
+    const updated = await tasksApi.review(id, status);
+    setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
+  }, []);
   const addTaskComment = React.useCallback(async (taskId: string, body: string, parentId: string | null = null) => {
     const comment = await tasksApi.addComment(taskId, body, parentId);
     setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, comments: [...t.comments, comment] } : t)));
@@ -254,6 +259,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateTask,
       deleteTask,
       verifyTask,
+      reviewTask,
       addTaskComment,
     }),
     [
@@ -290,6 +296,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateTask,
       deleteTask,
       verifyTask,
+      reviewTask,
       addTaskComment,
     ]
   );

@@ -1,6 +1,23 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post } from "@nestjs/common";
-import { EmployeesService } from "./employees.service";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Res,
+  UploadedFile,
+  UseInterceptors,
+} from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { memoryStorage } from "multer";
+import type { Response } from "express";
+import { EmployeesService, MAX_AVATAR_BYTES } from "./employees.service";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
+import { Public } from "../common/decorators/public.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { createEmployeeSchema, type CreateEmployeeDto } from "./dto/create-employee.dto";
 import { updateEmployeeSchema, type UpdateEmployeeDto } from "./dto/update-employee.dto";
@@ -45,5 +62,22 @@ export class EmployeesController {
   async resendInvite(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
     await this.employees.resendInvite(id, user);
     return { ok: true };
+  }
+
+  @Post(":id/avatar")
+  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage(), limits: { fileSize: MAX_AVATAR_BYTES } }))
+  uploadAvatar(@Param("id") id: string, @UploadedFile() file: Express.Multer.File, @CurrentUser() user: AuthenticatedUser) {
+    return this.employees.setAvatar(id, file, user);
+  }
+
+  // Public: avatar keys are unguessable and photos are low-sensitivity, so they can be
+  // rendered directly in an <img> tag without carrying auth cookies cross-origin.
+  @Public()
+  @Get("avatars/:key")
+  async getAvatar(@Param("key") key: string, @Res() res: Response) {
+    const { buffer, mimetype } = await this.employees.readAvatar(key);
+    res.setHeader("Content-Type", mimetype);
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.send(buffer);
   }
 }

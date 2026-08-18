@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Clock, Pencil, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Ban, CheckCircle2, Clock, Eye, Pencil, RotateCcw, SendHorizontal, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
@@ -11,20 +11,27 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { QueueStatusBadge, VerificationStatusBadge, WorkStatusBadge } from "@/components/shared/badges";
+import { QueueStatusBadge, ReviewStatusBadge, VerificationStatusBadge, WorkStatusBadge } from "@/components/shared/badges";
 import { CommentThread } from "@/features/work-updates/comment-thread";
 import { useApp } from "@/contexts/app-context";
 import { useAuth } from "@/contexts/auth-context";
 import { usePermissions } from "@/hooks/use-permissions";
 import { cn, formatDate } from "@/lib/utils";
 import { ApiError } from "@/services/api-client";
-import type { QueueStatus, Task, WorkStatus } from "@/types";
+import type { QueueStatus, ReviewStatus, Task, WorkStatus } from "@/types";
 
 const PRIORITY_META: Record<Task["priority"], { label: string; variant: "success" | "warning" | "destructive" }> = {
   low: { label: "Low priority", variant: "success" },
   medium: { label: "Medium priority", variant: "warning" },
   high: { label: "High priority", variant: "destructive" },
 };
+
+const REVIEW_ACTIONS: { status: ReviewStatus; label: string; icon: React.ElementType; variant: string }[] = [
+  { status: "approved", label: "Approve", icon: CheckCircle2, variant: "success" },
+  { status: "needs_changes", label: "Needs Changes", icon: RotateCcw, variant: "outline" },
+  { status: "rejected", label: "Reject", icon: Ban, variant: "destructive" },
+  { status: "reviewed", label: "Mark Reviewed", icon: Eye, variant: "outline" },
+];
 
 function Field({ icon: Icon, label, value, tone = "default" }: { icon: React.ElementType; label: string; value: string; tone?: "default" | "warning" }) {
   if (!value) return null;
@@ -49,7 +56,7 @@ export function TaskDrawer({
   onOpenChange: (v: boolean) => void;
   onEdit?: (task: Task) => void;
 }) {
-  const { getEmployee, updateTask, verifyTask, addTaskComment } = useApp();
+  const { getEmployee, updateTask, verifyTask, reviewTask, addTaskComment } = useApp();
   const { user } = useAuth();
   const { can, isSuperAdmin } = usePermissions();
 
@@ -74,8 +81,10 @@ export function TaskDrawer({
   const verifier = task.verifier ?? (task.verifiedById ? getEmployee(task.verifiedById) : null);
 
   const isAssignee = user?.id === task.assigneeId;
-  const isManager = isSuperAdmin || user?.id === task.assignedById;
-  const canVerify = (isSuperAdmin || can("canReviewWork")) && task.verificationStatus !== "verified";
+  const isManager = isSuperAdmin || user?.id === task.assignedById || can("canManageAllTasks");
+  const canReview = isManager && (isSuperAdmin || can("canReviewWork"));
+  const canVerify = canReview && task.verificationStatus !== "verified";
+  const canSubmit = isAssignee && (task.verificationStatus === "not_submitted" || task.verificationStatus === "rework");
 
   const saveProgress = async () => {
     setSaving(true);
@@ -95,6 +104,27 @@ export function TaskDrawer({
       toast.success("Task verified");
     } catch (err) {
       toast.error("Could not verify task", { description: err instanceof ApiError ? err.message : undefined });
+    }
+  };
+
+  const submitForReview = async () => {
+    setSaving(true);
+    try {
+      await updateTask(task.id, { status, queueStatus, remarks, blockers, verificationStatus: "pending" });
+      toast.success("Submitted for review");
+    } catch (err) {
+      toast.error("Could not submit task", { description: err instanceof ApiError ? err.message : undefined });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const applyReview = async (reviewStatus: ReviewStatus) => {
+    try {
+      await reviewTask(task.id, reviewStatus);
+      toast.success(`Task ${reviewStatus.replace("_", " ")}`, { description: assignee?.name });
+    } catch (err) {
+      toast.error("Could not update review", { description: err instanceof ApiError ? err.message : undefined });
     }
   };
 
@@ -119,6 +149,7 @@ export function TaskDrawer({
             <span className="rounded-md bg-muted px-2 py-1 text-xs">{task.module}</span>
             <WorkStatusBadge status={task.status} />
             <QueueStatusBadge status={task.queueStatus} />
+            <ReviewStatusBadge status={task.reviewStatus} />
           </div>
         </div>
 
@@ -216,19 +247,54 @@ export function TaskDrawer({
 
         {/* Footer actions */}
         <div className="border-t p-4">
-          {isAssignee && !isManager ? (
-            <Button className="w-full" onClick={saveProgress} disabled={saving}>
-              {saving ? "Saving…" : "Save progress"}
-            </Button>
-          ) : isManager ? (
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="outline" onClick={() => onEdit?.(task)}>
-                <Pencil className="size-4" /> Edit task
-              </Button>
-              {canVerify && (
-                <Button variant="success" onClick={runVerify}>
-                  <CheckCircle2 className="size-4" /> Verify
+          {isManager ? (
+            <div className="space-y-2">
+              {canReview && (
+                <>
+                  <p className="text-xs font-medium text-muted-foreground">Review this task</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {REVIEW_ACTIONS.map((a) => (
+                      <Button
+                        key={a.status}
+                        variant={a.variant as "success" | "outline" | "destructive"}
+                        size="sm"
+                        onClick={() => applyReview(a.status)}
+                        disabled={task.reviewStatus === a.status}
+                      >
+                        <a.icon className="size-4" /> {a.label}
+                      </Button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" onClick={() => onEdit?.(task)}>
+                  <Pencil className="size-4" /> Edit task
                 </Button>
+                {canVerify ? (
+                  <Button variant="success" onClick={runVerify}>
+                    <CheckCircle2 className="size-4" /> Verify
+                  </Button>
+                ) : (
+                  <div className="flex items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">
+                    <ShieldCheck className="mr-1.5 size-3.5 text-success" /> Verified
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : isAssignee ? (
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="outline" onClick={saveProgress} disabled={saving}>
+                {saving ? "Saving…" : "Save progress"}
+              </Button>
+              {canSubmit ? (
+                <Button onClick={submitForReview} disabled={saving}>
+                  <SendHorizontal className="size-4" /> Submit for review
+                </Button>
+              ) : (
+                <div className="flex items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">
+                  {task.verificationStatus === "verified" ? "Verified" : "Awaiting review"}
+                </div>
               )}
             </div>
           ) : (

@@ -143,7 +143,7 @@ export function WorkUpdateForm() {
   );
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="space-y-6">
       <PageHeader
         title={existing ? "Edit Work Update" : "New Daily Work Update"}
         description={`One structured update per day · ${new Date().toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long" })}`}
@@ -156,148 +156,154 @@ export function WorkUpdateForm() {
       />
 
       <form onSubmit={handleSubmit(() => onSubmit(false))} className="space-y-6">
-        {/* Scope */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Scope</CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1.5">
-              <Label>Date</Label>
-              <Input type="date" {...register("date")} />
-              {errors.date && <p className="text-xs text-destructive">{errors.date.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Start Date</Label>
-              <Input type="date" {...register("startDate")} />
-              {errors.startDate && <p className="text-xs text-destructive">{errors.startDate.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Due Date</Label>
-              <Input type="date" {...register("dueDate")} />
-              {errors.dueDate && <p className="text-xs text-destructive">{errors.dueDate.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Status</Label>
-              <Controller
-                control={control}
-                name="status"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={(v) => field.onChange(v as WorkStatus)}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="not_started">Not Started</SelectItem>
-                      <SelectItem value="in_progress">In Progress</SelectItem>
-                      <SelectItem value="blocked">Blocked</SelectItem>
-                      <SelectItem value="completed">Completed</SelectItem>
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
+        <div className="grid gap-6 xl:grid-cols-3">
+          {/* Main column */}
+          <div className="space-y-6 xl:col-span-2">
+            {/* Task detail */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Task Details</CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Feature</Label>
+                  <Input placeholder="e.g. Login" {...register("feature")} aria-invalid={!!errors.feature} />
+                  {errors.feature && <p className="text-xs text-destructive">{errors.feature.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Task</Label>
+                  <Input placeholder="e.g. Implement token refresh flow" {...register("task")} aria-invalid={!!errors.task} />
+                  {errors.task && <p className="text-xs text-destructive">{errors.task.message}</p>}
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>Description</Label>
+                  <Textarea rows={4} placeholder="What did you work on and how?" {...register("description")} />
+                </div>
+              </CardContent>
+            </Card>
 
-            <div className="space-y-1.5">
-              <Label>Project</Label>
-              <Input placeholder="e.g. Daily Work Management System" {...register("project")} aria-invalid={!!errors.project} />
-              {errors.project && <p className="text-xs text-destructive">{errors.project.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Section</Label>
-              <Input placeholder="e.g. Backend" {...register("section")} aria-invalid={!!errors.section} />
-              {errors.section && <p className="text-xs text-destructive">{errors.section.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Module</Label>
-              <Input placeholder="e.g. Auth" {...register("module")} aria-invalid={!!errors.module} />
-              {errors.module && <p className="text-xs text-destructive">{errors.module.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Queue Status</Label>
-              <Controller
-                control={control}
-                name="queueStatus"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={(v) => field.onChange(v as QueueStatus)}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="backlog">Backlog</SelectItem>
-                      <SelectItem value="todo">To Do</SelectItem>
-                      <SelectItem value="in_progress">In Progress</SelectItem>
-                      <SelectItem value="in_review">In Review</SelectItem>
-                      <SelectItem value="done">Done</SelectItem>
-                      <SelectItem value="on_hold">On Hold</SelectItem>
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
-          </CardContent>
-        </Card>
+            {/* Reflection */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Progress, Blockers & Plan</CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Issues</Label>
+                  <Textarea rows={3} placeholder="Any issues encountered…" {...register("issues")} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Blockers</Label>
+                  <Textarea rows={3} placeholder="What's blocking you…" {...register("blockers")} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Solutions</Label>
+                  <Textarea rows={3} placeholder="How you resolved / plan to resolve…" {...register("solutions")} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Achievements</Label>
+                  <Textarea rows={3} placeholder="Wins worth highlighting…" {...register("achievements")} />
+                </div>
+                <div className="space-y-1.5 md:col-span-2">
+                  <Label>Tomorrow&apos;s Plan</Label>
+                  <Textarea rows={2} placeholder="What you'll pick up next…" {...register("tomorrowPlan")} />
+                </div>
+              </CardContent>
+            </Card>
 
-        {/* Task detail */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Task Details</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-1.5">
-              <Label>Feature</Label>
-              <Input placeholder="e.g. Login" {...register("feature")} aria-invalid={!!errors.feature} />
-              {errors.feature && <p className="text-xs text-destructive">{errors.feature.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Task</Label>
-              <Input placeholder="e.g. Implement token refresh flow" {...register("task")} aria-invalid={!!errors.task} />
-              {errors.task && <p className="text-xs text-destructive">{errors.task.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Description</Label>
-              <Textarea rows={4} placeholder="What did you work on and how?" {...register("description")} />
-            </div>
-          </CardContent>
-        </Card>
+            {existing && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Attachments</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm text-muted-foreground">
+                    Attachments can be added once this update is saved — open it from the list to upload files.
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+          </div>
 
-        {/* Reflection */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Progress, Blockers & Plan</CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Issues</Label>
-              <Textarea rows={3} placeholder="Any issues encountered…" {...register("issues")} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Blockers</Label>
-              <Textarea rows={3} placeholder="What's blocking you…" {...register("blockers")} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Solutions</Label>
-              <Textarea rows={3} placeholder="How you resolved / plan to resolve…" {...register("solutions")} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Achievements</Label>
-              <Textarea rows={3} placeholder="Wins worth highlighting…" {...register("achievements")} />
-            </div>
-            <div className="space-y-1.5 md:col-span-2">
-              <Label>Tomorrow&apos;s Plan</Label>
-              <Textarea rows={2} placeholder="What you'll pick up next…" {...register("tomorrowPlan")} />
-            </div>
-          </CardContent>
-        </Card>
-
-        {existing && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Attachments</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">
-                Attachments can be added once this update is saved — open it from the list to upload files.
-              </p>
-            </CardContent>
-          </Card>
-        )}
+          {/* Sidebar column: scope */}
+          <div className="space-y-6">
+            <Card className="xl:sticky xl:top-4">
+              <CardHeader>
+                <CardTitle className="text-base">Scope</CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-1">
+                <div className="space-y-1.5">
+                  <Label>Date</Label>
+                  <Input type="date" min={todayISO()} {...register("date")} />
+                  {errors.date && <p className="text-xs text-destructive">{errors.date.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Start Date</Label>
+                  <Input type="date" min={todayISO()} {...register("startDate")} />
+                  {errors.startDate && <p className="text-xs text-destructive">{errors.startDate.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Due Date</Label>
+                  <Input type="date" min={watch("startDate") || todayISO()} {...register("dueDate")} />
+                  {errors.dueDate && <p className="text-xs text-destructive">{errors.dueDate.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Status</Label>
+                  <Controller
+                    control={control}
+                    name="status"
+                    render={({ field }) => (
+                      <Select value={field.value} onValueChange={(v) => field.onChange(v as WorkStatus)}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="not_started">Not Started</SelectItem>
+                          <SelectItem value="in_progress">In Progress</SelectItem>
+                          <SelectItem value="blocked">Blocked</SelectItem>
+                          <SelectItem value="completed">Completed</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Project</Label>
+                  <Input placeholder="e.g. Daily Work Management System" {...register("project")} aria-invalid={!!errors.project} />
+                  {errors.project && <p className="text-xs text-destructive">{errors.project.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Section</Label>
+                  <Input placeholder="e.g. Backend" {...register("section")} aria-invalid={!!errors.section} />
+                  {errors.section && <p className="text-xs text-destructive">{errors.section.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Module</Label>
+                  <Input placeholder="e.g. Auth" {...register("module")} aria-invalid={!!errors.module} />
+                  {errors.module && <p className="text-xs text-destructive">{errors.module.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Queue Status</Label>
+                  <Controller
+                    control={control}
+                    name="queueStatus"
+                    render={({ field }) => (
+                      <Select value={field.value} onValueChange={(v) => field.onChange(v as QueueStatus)}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="backlog">Backlog</SelectItem>
+                          <SelectItem value="todo">To Do</SelectItem>
+                          <SelectItem value="in_progress">In Progress</SelectItem>
+                          <SelectItem value="in_review">In Review</SelectItem>
+                          <SelectItem value="done">Done</SelectItem>
+                          <SelectItem value="on_hold">On Hold</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
 
         {/* Actions */}
         <div className="sticky bottom-4 flex flex-col gap-2 rounded-xl border bg-card/90 p-3 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-end">

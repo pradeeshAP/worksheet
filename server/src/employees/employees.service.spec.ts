@@ -9,6 +9,7 @@ import { ActivationService } from "../activation/activation.service";
 import { AuthService } from "../auth/auth.service";
 import { VisibilityContextService } from "../common/visibility-context.service";
 import { ActivitiesService } from "../activities/activities.service";
+import { StorageService } from "../storage/storage.service";
 import { mock } from "../test-utils/mock";
 
 function actor(overrides: Partial<AuthenticatedUser> = {}): AuthenticatedUser {
@@ -27,6 +28,7 @@ function actor(overrides: Partial<AuthenticatedUser> = {}): AuthenticatedUser {
       canComment: true,
       canManageEmployees: false,
       canReviewWork: false,
+      canManageAllTasks: false,
       canExportReports: false,
     },
     workVisibility: { scope: "self", employeeIds: [] },
@@ -53,14 +55,16 @@ function buildService() {
   };
   const activities = { log: jest.fn() };
 
+  const storage = { save: jest.fn(), read: jest.fn(), remove: jest.fn() };
   const service = new EmployeesService(
     mock<PrismaService>(prisma),
     mock<ActivationService>(activation),
     mock<AuthService>(auth),
     mock<VisibilityContextService>(visibility),
-    mock<ActivitiesService>(activities)
+    mock<ActivitiesService>(activities),
+    mock<StorageService>(storage)
   );
-  return { service, prisma, activation, auth, visibility, activities };
+  return { service, prisma, activation, auth, visibility, activities, storage };
 }
 
 describe("EmployeesService", () => {
@@ -116,6 +120,7 @@ describe("EmployeesService", () => {
           canComment: true,
           canManageEmployees: true,
           canReviewWork: true,
+          canManageAllTasks: false,
           canExportReports: false,
         },
       });
