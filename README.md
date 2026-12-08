@@ -1,4 +1,23 @@
-# ASCENDING SOFTWARES — Daily Work Management System (DWMS)
+<div align="center">
+
+# Ascending DWMS — Daily Work Management System
+
+**A full-stack internal platform for running a software team's daily work: work logs, task reviews, calendars and role-based access.**
+
+![Next.js](https://img.shields.io/badge/Next.js_16-000000?style=flat-square&logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React_19-61DAFB?style=flat-square&logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
+![NestJS](https://img.shields.io/badge/NestJS-E0234E?style=flat-square&logo=nestjs&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-2D3748?style=flat-square&logo=prisma&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![Jest](https://img.shields.io/badge/Jest-C21325?style=flat-square&logo=jest&logoColor=white)
+
+<img src=".github/assets/preview.jpg" alt="Ascending DWMS sign-in screen" width="900">
+
+</div>
+
+---
 
 A production-grade internal tool for a software team to run its daily work: employees log
 structured daily work updates, leads assign and review tasks, and admins manage the team,
@@ -107,3 +126,7 @@ cd .. && npx tsc --noEmit
   src/            feature modules (auth, employees, work-updates, tasks, calendar, …)
   prisma/         schema, seed, import scripts
 ```
+
+## Author
+
+Built by **[Pradeesh](https://github.com/pradeeshAP)**.
